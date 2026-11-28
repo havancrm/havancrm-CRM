@@ -21,7 +21,6 @@ export const LEGACY_PAIRS = [
   { old: '9835*', next: '9839' },
 ];
 
-export const REFERENCE_COUNTS = { customers: 1383, bills: 9922, bill_items: 30811, products: 366 };
 
 // ---------- small helpers ----------
 export const num = v => {
@@ -542,9 +541,6 @@ export function qualityReport(m) {
     customers: m.customers.length, bills: m.bills.length,
     bill_items: (m.raw.bill_items || []).length, products: m.products.length,
   };
-  for (const k of Object.keys(REFERENCE_COUNTS)) {
-    if (counts[k] !== REFERENCE_COUNTS[k]) push('COUNT_DIFF', 'info', `${k}: ในฐาน ${counts[k]} / ข้อมูลอ้างอิงวันส่งมอบ ${REFERENCE_COUNTS[k]} (อาจมีข้อมูลใหม่หลังส่งมอบ)`);
-  }
   for (const id of seen(m.customers, c => c.id)) push('DUP_CUSTOMER_ID', 'error', `รหัสลูกค้าซ้ำ ${id}`, { key: id });
   for (const no of seen(m.bills, b => b.no)) push('DUP_BILL_NO', 'error', `เลขบิลซ้ำ ${no}`, { key: no });
   for (const k of seen(m.raw.bill_items || [], i => `${i.billNo}|${i.line}`)) push('DUP_BILL_LINE', 'error', `บรรทัดบิลซ้ำ ${k}`, { key: k });
