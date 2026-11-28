@@ -85,11 +85,10 @@ const SEV = { error: ['bad', 'ต้องแก้'], warn: ['warn', 'ควร
 function quality({ m }) {
   const q = D.qualityReport(m);
   const groups = new Map(); for (const i of q.issues) { if (!groups.has(i.code)) groups.set(i.code, []); groups.get(i.code).push(i); }
-  const ref = D.REFERENCE_COUNTS;
   return {
     title: 'ตรวจคุณภาพข้อมูล',
-    html: `<div class="stack"><div class="card"><div class="b" style="margin-bottom:6px">จำนวนข้อมูลเทียบข้อมูลอ้างอิงวันส่งมอบฐาน</div>
-      ${Object.keys(ref).map(k => `<div class="row between sm"><span>${k}</span><span class="num">${q.counts[k]} / ${ref[k]} ${q.counts[k] === ref[k] ? '<span class="badge ok">ตรง</span>' : '<span class="badge warn">ต่าง</span>'}</span></div>`).join('')}</div>
+    html: `<div class="stack"><div class="card"><div class="b" style="margin-bottom:6px">จำนวนข้อมูลจากฐานที่โหลดล่าสุด</div>
+      ${Object.keys(q.counts).map(k => `<div class="row between sm"><span>${k}</span><span class="num">${q.counts[k]}</span></div>`).join('')}</div>
       ${S.schemaIssues.length ? `<div class="banner bad">โครงสร้างแท็บไม่ตรง: ${S.schemaIssues.map(x => `${esc(x.tab)} ขาด ${esc(x.missing.join(','))}`).join(' · ')}</div>` : `<div class="banner ok">Header ของ ${TABS.length} แท็บที่โหลด (14 แท็บหลัก) ตรงตามโครงสร้าง</div>`}
       <div class="list">${[...groups.entries()].map(([code, a]) => `<div class="li" data-code="${code}"><div class="grow"><div class="t">${esc(code)}</div><div class="s">${esc(a[0].detail)}</div></div><div class="r"><span class="badge ${SEV[a[0].severity][0]}">${a.length}</span></div></div>`).join('') || emptyMsg('ไม่พบปัญหา')}</div>
       <button class="btn line block" id="ex">${icon('dl')} ส่งออกรายการตรวจสอบ (CSV)</button></div>`,
