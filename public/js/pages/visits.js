@@ -42,18 +42,17 @@ function calendar(m, box, query) {
     const counts = []; for (let i = 1; i <= 12; i++) counts.push([...D.monthCalendar(m, `${y}-${String(i).padStart(2, '0')}`).values()].reduce((s, a) => s + a.length, 0));
     const mo = +ym.slice(5, 7), days = D.monthCalendar(m, ym);
     const rows = [...days.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).flatMap(([d, arr]) => arr.map(x => ({ d, x })));
-    const row = r => custRow(m, r.x.c, { extra: badgeOf(r.x), sub: subOf(r.x, r.d) });
+    const row = r => {const c=r.x.c;const p=(m.phones.get(c.id)||[])[0]?.phone||'';return `<div class="li round-row"><a class="grow" href="#/c/${encodeURIComponent(c.id)}"><div>${esc(c.id)} · ${esc(c.name)}</div><div class="t">${subOf(r.x,r.d)}${r.x.reason==='ถึงรอบ'?' · ทุก '+m.settings.visitDef+' วัน':''}</div></a>${p?`<a class="ibn" href="tel:${esc(String(p).replace(/[^0-9+]/g,''))}" aria-label="โทรหาร้าน">${icon('phone')}</a>`:'<span class="ibn gh" aria-hidden="true"></span>'}</div>`;};
     box.innerHTML = `${modeBar()}<div class="chips" style="margin:12px 0">${years.map(v => `<button class="chip ${v === y ? 'on' : ''}" data-y="${v}">${v + 543}</button>`).join('')}</div>
       <div class="mcards">${counts.map((n, i) => `<button class="mcard ${i + 1 === mo ? 'sel' : ''}" data-mo="${i + 1}"><b>${n}</b><span>${MONTHS[i]}</span></button>`).join('')}</div>
-      <div class="sec"><span>${monthLabel(ym)} (${rows.length})</span><span class="faint xs">นัดหมาย + ถึงรอบซื้อ</span></div>
-      ${rows.length > 6 ? `<label class="search" style="margin-bottom:8px">${icon('search')}<input id="mq" type="search" placeholder="ค้นหาในเดือนนี้" autocomplete="off"></label>` : ''}
-      <div id="ml">${rows.length ? `<div class="stack">${pager(rows, row, { id: 'mc' })}</div>` : emptyMsg('ไม่มีร้านในเดือนนี้')}</div>`;
+      ${rows.length > 6 `<label class="search" style="margin-bottom:8px">${icon('search')}<input id="mq" type="search" placeholder="ค้นหาชื่อร้าน รหัสลูกค้า หรือเบอร์โทร" autocomplete="off"></label>` : ''}
+      <div class="list"><div class="sh"><span>${monthLabel(ym)} (${rows.length})</span></div><div id="ml">${rows.length ? `<div class="stack">${pager(rows, row, { id: 'mc' })}</div>` : emptyMsg('ไม่มีร้านในเดือนนี้')}</div></div>`;
     bind(); bindPager(box, rows, row, { id: 'mc' });
     const late = D.overdueBefore(m, m.today.slice(0, 7) + '-01').length, none = m.customers.filter(c => { const st = D.customerStats(m, c.id); return st.status !== 'closed' && !st.eligible; }).length;
     box.insertAdjacentHTML('beforeend', `<div class="sc" style="margin-top:8px"><a class="li" href="#/follow?ov=1"><div class="grow">เกินรอบจากเดือนก่อน</div><b>${late} ›</b></a><a class="li" href="#/follow?nc=1"><div class="grow">ยังไม่มีรอบ</div><b>${none} ›</b></a></div>`);
     box.querySelectorAll('[data-y]').forEach(b => b.onclick = () => { ym = `${b.dataset.y}-${ym.slice(5)}`; sel = ''; draw(); });
     box.querySelectorAll('[data-mo]').forEach(b => b.onclick = () => { ym = `${ym.slice(0, 4)}-${String(b.dataset.mo).padStart(2, '0')}`; sel = ''; history.replaceState(null, '', `#/follow?v=month&ym=${ym}`); draw(); });
-    box.querySelector('#mq')?.addEventListener('input', e => { const t = D.normText(e.target.value); const r = rows.filter(z => !t || D.normText(z.x.c.name).includes(t) || z.x.c.id === e.target.value.trim()); box.querySelector('#ml').innerHTML = r.length ? `<div class="stack">${r.map(row).join('')}</div>` : emptyMsg('ไม่พบ'); });
+    box.querySelector('#mq')?.addEventListener('input', e => { const t = D.normText(e.target.value); const r = rows.filter(z => !t || D.normText(z.x.c.name).includes(t) || z.x.c.id.includes(e.target.value.trim()) || (m.phones.get(z.x.c.id)||[]).some(p=>D.normText(p.phone).includes(t))); box.querySelector('#ml').innerHTML = r.length ? `<div class="stack">${r.map(row).join('')}</div>` : emptyMsg('ไม่พบ'); });
   };
 
   // ---- day grid: days of one month with store counts; tap a day -> list below ----
