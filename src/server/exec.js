@@ -131,24 +131,6 @@ export async function execOp(store, op, ctx) {
         if (m.rows.length) await store.appendRows(m.tab, m.rows);
         break;
       }
-      case 'appendCsv': {
-        const n = await rowOf(store, m.tab, m.key.col, m.key.val);
-        if (!n) break;
-        const cur = await store.getRow(m.tab, n);
-        const list = String(cur[m.field] || '').split(',').filter(Boolean);
-        if (!list.includes(m.value)) { list.push(m.value); await store.updateRow(m.tab, n, { [m.field]: list.join(',') }); if (m.log) addLog(m.tab, m.key.val, 'update', cur[m.field], list.join(',')); }
-        break;
-      }
-      case 'mergeSettings': {
-        const [ups, datas] = await Promise.all([store.column(m.tab, 'updatedAt'), store.column(m.tab, 'data')]);
-        let bi = -1;
-        ups.forEach((u, i) => { if (bi < 0 || u >= ups[bi]) bi = i; });
-        const cur = bi >= 0 ? parseJson(datas[bi], {}) : {};
-        const next = { ...cur, ...m.data };
-        await store.appendRows(m.tab, [{ ...m.row, data: JSON.stringify(next) }]);
-        if (m.log) addLog(m.tab, m.row.id, 'create', cur, next);
-        break;
-      }
       case 'renameLabel': {
         const [ids, labels] = await Promise.all([store.column(m.tab, 'customerId'), store.column(m.tab, 'label')]);
         const owners = new Set(); labels.forEach((l, i) => { if (l === m.to) owners.add(ids[i]); });
