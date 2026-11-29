@@ -66,6 +66,11 @@ export default {
         const tab = decodeURIComponent(url.pathname.slice(9));
         if (!['IMPORT_BATCHES', 'IMPORT_REVIEW', 'changes', 'ACCESS'].includes(tab)) return json({ error: 'ไม่อนุญาตแท็บนี้' }, 403);
         if (!me.isAdmin) return json({ error: 'ต้องเป็นผู้ดูแลระบบ' }, 403);
+        if(tab==='IMPORT_REVIEW'){
+          const rows=(await store.table('changes')).filter(r=>r.entity==='import_review').map(r=>{try{return JSON.parse(r.after)}catch{return null}}).filter(Boolean);
+          const headers=['reviewId','batchId','sourceFile','entityType','sourceKey','issueCode','severity','sourceValue','existingValue','suggestedAction','status','reviewedBy','reviewedAt','resolutionNote','createdAt'];
+          return json({valueRanges:[{range:'IMPORT_REVIEW!A1:O',values:[headers,...rows.map(r=>headers.map(k=>String(r[k]??'')))]}]});
+        }
         return json(await store.batchGet([tab]));
       }
 
