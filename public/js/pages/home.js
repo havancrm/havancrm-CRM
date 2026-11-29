@@ -31,7 +31,7 @@ export default function home({ m, query = {} }) {
       <a class="ab p" href="#/orders?new=1">${icon('cart')}รับออเดอร์</a>
       <a class="ab" href="#/map">${icon('map')}แผนที่</a>
     </div>
-    <div class="c hlab"><div class="lh"><span>${icon('tag')} ป้ายกำกับ</span><button class="btn ghost sm" id="pinlabels">เลือกทางลัด</button></div>
+    <div class="c hlab"><div class="lh"><span>${icon('tag')} ป้ายกำกับ</span><button class="btn sm" id="pinlabels">เลือกทางลัด</button></div>
       ${shortcuts.length ? `<div class="lg">${shortcuts.map(([l, n]) => `<button class="hlr" data-go="#/customers?label=${encodeURIComponent(l)}"><span>${esc(l)}</span><b>${n}</b></button>`).join('')}</div>` : '<div class="empty">ยังไม่ได้เลือกป้ายทางลัด</div>'}
       ${labels.length ? `<a class="lf" href="#/customers?labels=1">ดูป้ายกำกับทั้งหมด (${labels.length}) ›</a>` : ''}
     </div>
