@@ -193,12 +193,12 @@ export const CRM_SCHEMA = {
   ]
 };
 // Physical mapping is staged separately until read/write migration passes.
-export const SCHEMA = LEGACY_SCHEMA;
+export const SCHEMA = CRM_SCHEMA;
 export const TABS = Object.keys(SCHEMA);
 export const TOTAL_COLUMNS = TABS.reduce((n, t) => n + SCHEMA[t].length, 0);
 
 // Tabs the app loads on bootstrap (read model). Logs/review tabs are loaded lazily.
-export const CORE_TABS = ['customers','customer_phones','customer_labels','bills','bill_items','products','orders','order_items','visits','tasks','activities','gps','photos','systemSettings'];
+export const CORE_TABS = ['customers','customer_phones','customer_labels','products','bills','bill_items','orders','order_items','field_events','photos','systemSettings'];
 
 // Tabs that carry an opId column and therefore support duplicate-save protection.
 export const OPID_TABS = TABS.filter(t => SCHEMA[t].includes('opId'));
@@ -252,9 +252,9 @@ export const NUMERIC_COLS = {
   bill_items: ['line', 'qty', 'price', 'amount'],
   order_items: ['line', 'qty', 'price', 'amount'],
   customers: ['gpsLat', 'gpsLng'],
-  gps: ['lat', 'lng', 'accuracy'],
-  visits: ['lat', 'lng'],
-  photos: ['lat', 'lng'],
-  customer_phones: ['seq'],
-  customer_labels: ['seq'],
+  field_events: ['lat','lng','gpsAccuracy','version'],
+  products: ['price'],
+  bills: ['discountAmount','vatAmount','total'],
+  orders: ['version'],
+  changes: ['version'],
 };
