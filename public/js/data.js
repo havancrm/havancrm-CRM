@@ -186,7 +186,7 @@ export async function init() {
 }
 export const setToken = t => { S.token = t; t ? sessionStorage.setItem('idt', t) : sessionStorage.removeItem('idt'); };
 export async function whoami() { S.user = await api('/api/me'); return S.user; }
-export async function logout() { setToken(''); S.user = null; try { window.google?.accounts?.id?.disableAutoSelect(); } catch {} }
+export async function logout() { setToken(''); S.user = null; if(S.health?.authMode==='access'){await clearCache();location.assign('/cdn-cgi/access/logout');return;} try { window.google?.accounts?.id?.disableAutoSelect(); } catch {} }
 export async function clearCache() { await idb('kv', 'readwrite', s => {s.delete('bootstrap');return s.delete('bootstrapAt');}); memKV.clear(); S.raw = null; S.model = null; }
 
 // ---------- photos (Drive proxy needs auth header -> blob URLs) ----------
