@@ -3,7 +3,7 @@ const VERSION = '1.0.0+18d979e';
 const CACHE = `havan-crm-${VERSION}`;
 const PAGES = ['checkin', 'common', 'customer', 'customers', 'forms', 'home', 'map', 'newcustomers', 'order', 'orders', 'sales', 'settings', 'visits'];
 const SHELL = [
-  '/', '/manifest.webmanifest', '/icon.svg', '/img/slip-template.png', '/data/units.json',
+  '/', '/manifest.webmanifest', '/icon.svg', '/img/slip-template.png',
   ...['css/app.css', 'js/app.js'].map(path => `/${path}?v=${VERSION}`),
   ...['Thai', 'Latin'].flatMap(script => [400, 700].map(weight => `/fonts/sarabun-${script.toLowerCase()}-${weight}-normal.woff2`)),
   ...['data', 'slip', 'ttx', 'ui', 'version', 'shared/domain', 'shared/ops', 'shared/schema'].map(name => `/js/${name}.js`),
