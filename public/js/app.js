@@ -144,6 +144,11 @@ async function start() {
   // refresh stale data when the app comes back to the foreground
   if (!visibilityBound) {
     visibilityBound = true;
+    window.addEventListener('online', async () => {
+      if (S.user?.email !== '(ออฟไลน์)') return;
+      try { await whoami(); await refresh({quiet:true}); render(); }
+      catch (e) { if(e.status===401||e.status===403){setToken('');showLogin(e.message);} }
+    });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - S.lastSync > 10 * 60000) refresh({ quiet: true }).catch(() => {}); });
   }
 }
