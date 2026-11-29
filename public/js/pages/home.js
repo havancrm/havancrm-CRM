@@ -1,7 +1,8 @@
 import * as D from '../shared/domain.js';
-import { esc, icon } from '../ui.js';
+import { esc, icon, sheet, toast } from '../ui.js';
 import { custRow, openBill, openProduct } from './common.js';
 import { newCustomerSheet } from './forms.js';
+import { S } from '../data.js';
 
 // Layout and order follow the aCRM home page: sales card -> search -> 4-stat card -> 4 action tiles -> label shortcuts.
 export default function home({ m, query = {} }) {
@@ -11,6 +12,9 @@ export default function home({ m, query = {} }) {
   const sug = D.suggestions(m);
   const due = sug.today.length + sug.over.length + sug.late.length;
   const labels = D.customerLabelCounts(m);
+  const preferenceKey='crm-home-labels:'+String(S.health?.dataset||'')+':'+String(S.user?.email||'');
+  let pinned=null;try{const x=JSON.parse(localStorage.getItem(preferenceKey));if(Array.isArray(x))pinned=x;}catch{}
+  const shortcuts=pinned===null?labels.slice(0,8):pinned.map(l=>labels.find(([name])=>name===l)).filter(Boolean);
   const html = `
     <a class="inv" href="#/sales"><div><div class="t">ยอดขายเดือนนี้</div><div class="f6 num">${D.money(sales.total)} ฿</div></div><div class="ta-r t">${sales.billCount} บิล · ${[...sales.byCust.keys()].filter(id=>id && id!=='000').length} ร้าน<br>เฉลี่ย ${D.money(sales.billCount?sales.total/sales.billCount:0)} ฿/บิล ›</div></a>
     <div class="sr">${icon('search')}<input id="hs" type="search" value="${esc(query.q || '')}" placeholder="ค้นหา ร้าน รหัส เบอร์ ป้าย สินค้า บิล" autocomplete="off" enterkeyhint="search"></div>
@@ -27,14 +31,23 @@ export default function home({ m, query = {} }) {
       <a class="ab p" href="#/orders?new=1">${icon('cart')}รับออเดอร์</a>
       <a class="ab" href="#/map">${icon('map')}แผนที่</a>
     </div>
-    <div class="c hlab"><div class="lh"><span>${icon('tag')} ป้ายกำกับ</span><span class="t">${labels.length} ป้าย</span></div>
-      ${labels.length ? `<div class="lg">${labels.slice(0, 8).map(([l, n]) => `<button class="hlr" data-go="#/customers?label=${encodeURIComponent(l)}"><span>${esc(l)}</span><b>${n}</b></button>`).join('')}</div>` : '<div class="empty">ยังไม่มีป้ายกำกับ</div>'}
+    <div class="c hlab"><div class="lh"><span>${icon('tag')} ป้ายกำกับ</span><button class="btn ghost sm" id="pinlabels">เลือกทางลัด</button></div>
+      ${shortcuts.length ? `<div class="lg">${shortcuts.map(([l, n]) => `<button class="hlr" data-go="#/customers?label=${encodeURIComponent(l)}"><span>${esc(l)}</span><b>${n}</b></button>`).join('')}</div>` : '<div class="empty">ยังไม่ได้เลือกป้ายทางลัด</div>'}
       ${labels.length ? `<a class="lf" href="#/customers?labels=1">ดูป้ายกำกับทั้งหมด (${labels.length}) ›</a>` : ''}
     </div>
     <a class="lk t" href="#/new" style="justify-content:center">รายงานลูกค้าใหม่ (ซื้อครั้งแรก/เพิ่มทะเบียน) ›</a>`;
   return {
     html, title: 'HAVAN CRM',
     after(root) {
+      root.querySelector('#pinlabels').onclick=()=>{
+        const chosen=new Set(shortcuts.map(([l])=>l));
+        const modal=sheet(`<h3>เลือกป้ายทางลัด (สูงสุด 8)</h3><input class="inp" type="search" id="pinsearch" placeholder="ค้นหาป้าย"><div class="list" id="pinlist"></div><button class="btn grad block" id="pinsave">บันทึก</button><button class="btn ghost block" id="pinreset">ใช้ค่าเริ่มต้น</button>`);
+        const list=modal.el.querySelector('#pinlist'), search=modal.el.querySelector('#pinsearch');
+        const draw=()=>{const q=D.normText(search.value);list.innerHTML=labels.filter(([l])=>D.normText(l).includes(q)).map(([l,n])=>`<label class="li"><input type="checkbox" style="width:20px;min-height:20px" value="${esc(l)}" ${chosen.has(l)?'checked':''}><span class="grow">${esc(l)}</span><span>${n}</span></label>`).join('');};
+        search.oninput=draw;list.onchange=e=>{const i=e.target;if(i.type!=='checkbox')return;if(i.checked&&chosen.size>=8){i.checked=false;toast('เลือกได้สูงสุด 8 ป้าย');return;}i.checked?chosen.add(i.value):chosen.delete(i.value);};
+        const save=reset=>{try{reset?localStorage.removeItem(preferenceKey):localStorage.setItem(preferenceKey,JSON.stringify([...chosen]));modal.close();window.dispatchEvent(new HashChangeEvent('hashchange'));}catch(e){toast('บันทึกทางลัดไม่สำเร็จ');}};
+        modal.el.querySelector('#pinsave').onclick=()=>save(false);modal.el.querySelector('#pinreset').onclick=()=>save(true);draw();
+      };
       root.querySelector('#addc').onclick = () => newCustomerSheet();
       const inp = root.querySelector('#hs'), res = root.querySelector('#hres');
       const run = () => {
