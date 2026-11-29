@@ -86,7 +86,7 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
   console.log('\n== Home KPIs tie to the data ==');
   await step('4 customer cards, one row, numbers = database', async () => {
     await go('#/'); const k = D.customerCounts(M0);
-    const nums = await page.locator('.hstat b').allInnerTexts(); ok(nums.join() === [k.all, k.current, k.lapsed, k.closed].join(), `cards ${nums} != ${[k.all, k.current, k.lapsed, k.closed]}`);
+    const nums = await page.locator('.hstat b').allInnerTexts(); ok(nums.map(s=>s.replace(/,/g,'')).join() === [k.all, k.current, k.lapsed, k.closed].join(), `cards ${nums} != ${[k.all, k.current, k.lapsed, k.closed]}`);
     const ys = await page.locator('.hstat a').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().top))); ok(new Set(ys).size === 1, 'cards not on one row');
     const [, , , c4] = await page.locator('.hstat a').evaluateAll(els => els.map(e => e.getBoundingClientRect().width)); ok(c4 < 100, 'cards not compact');
   });
@@ -432,7 +432,7 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
   await step('cycle settings persist to systemSettings (new row), keep comm/vatRate; home counts react', async () => {
     await go('#/settings/cycle'); await page.fill('[data-k="dormDays"]', '30'); await page.click('#sv'); const r = await until(async () => { const x = await raw(); return x.systemSettings.some(s=>s.key==='dormDays' && Number(s.value)===30) && x; });
     const d = Object.fromEntries(r.systemSettings.map(x=>[x.key,Number(x.value)])); ok(d.dormDays===30 && d.comm===8 && d.vatRate===7, JSON.stringify(d));
-    await go('#/'); await sleep(300); const m2 = D.buildModel(r, Date.now()); const nums = await page.locator('.hstat b').allInnerTexts(); ok(nums[1] === String(D.customerCounts(m2).current), `current ${nums[1]} vs ${D.customerCounts(m2).current}`);
+    await go('#/'); await sleep(300); const m2 = D.buildModel(r, Date.now()); const nums = await page.locator('.hstat b').allInnerTexts(); ok(nums[1].replace(/,/g,'') === String(D.customerCounts(m2).current), `current ${nums[1]} vs ${D.customerCounts(m2).current}`);
     await go('#/settings/cycle'); await page.fill('[data-k="dormDays"]', '365'); await page.click('#sv'); await sleep(500);
   });
   await step('non-admin cannot save settings or import (UI disabled + server forbids)', async () => {
@@ -623,7 +623,7 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
       await tab.goto(BASE + '/');
       await tab.waitForSelector('.hstat');
       const count = (await raw()).customers.length;
-      ok(Number(await tab.locator('.hstat b').first().innerText()) === count, 'wrong partial customer count');
+      ok(Number((await tab.locator('.hstat b').first().innerText()).replace(/,/g,'')) === count, 'wrong partial customer count');
       ok(await tab.getByRole('status').getByText('กำลังโหลดรายการบิลสำหรับยอดขาย…').count(), 'missing sales loading state');
       ok(await tab.getByRole('link', { name: /ยอดขายเดือนนี้/ }).count() === 0, 'displayed sales before bill details');
       release();
