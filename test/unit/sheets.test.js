@@ -88,7 +88,7 @@ let n = 0; const oid = () => `sheets-op-${Date.now()}-${++n}`;
 
 test('service-account JWT (RS256) is accepted and the token is cached', async () => {
   await withStore({}, async (s, g) => {
-    await s.headers('visits'); await s.headers('bills'); await s.column('bills', 'no');
+    await s.headers('field_events'); await s.headers('bills'); await s.column('bills', 'no');
     assert.equal(g.tokenCalls, 1);
   });
 });
@@ -98,13 +98,13 @@ test('visit.log through SheetsStore writes by header name, numeric lat/lng as nu
     const id = oid();
     const r = await execBatch(s, [{ type: 'visit.log', opId: id, payload: { customerId: '57900', kind: 'visit', note: 'n', lat: '13.75', lng: '100.5', accuracy: '9' } }], ctx);
     assert.equal(r[0].status, 'ok');
-    const v = g.tabs.visits.at(-1), h = g.tabs.visits[0];
+    const v = g.tabs.field_events.at(-1), h = g.tabs.field_events[0];
     assert.equal(v[h.indexOf('customerId')], '57900');           // text id
     assert.equal(typeof v[h.indexOf('lat')], 'number');          // numeric column
     assert.equal(v[h.indexOf('opId')], id);
     const again = await execBatch(s, [{ type: 'visit.log', opId: id, payload: { customerId: '57900', kind: 'visit', note: 'n', lat: '13.75', lng: '100.5' } }], ctx);
     assert.equal(again[0].status, 'duplicate');
-    assert.equal(asObjs(g, 'visits').filter(x => x.opId === id).length, 1);
+    assert.equal(asObjs(g, 'field_events').filter(x => x.opId === id).length, 1);
   });
 });
 
@@ -114,7 +114,7 @@ test('works when the real sheet has re-ordered columns plus an extra helper colu
     const r = await execBatch(s, [{ type: 'customer.update', opId: id, payload: { customerId: '57903', patch: { keepNote: 'จอดซอยข้าง', lineId: 'abc' } } }], ctx);
     assert.equal(r[0].status, 'ok', JSON.stringify(r));
     const h = g.tabs.customers[0]; const row = g.tabs.customers.find(x => x[h.indexOf('id')] === '57903');
-    assert.equal(row[h.indexOf('keepNote')], 'จอดซอยข้าง'); assert.equal(row[h.indexOf('lineId')], 'abc');
+    assert.equal(row[h.indexOf('customerNote')], 'จอดซอยข้าง'); assert.equal(row[h.indexOf('lineId')], 'abc');
     assert.equal(h.at(-1), 'zz_helper');
   });
 });
@@ -136,7 +136,7 @@ test('trailing-empty trimming by Google does not break key lookup or updates', a
   await withStore({}, async (s, g) => {
     const r = await execBatch(s, [{ type: 'customer.geo', opId: oid(), payload: { customerId: '57905', lat: 13.8, lng: 100.6, accuracy: 5 } }], ctx);
     assert.equal(r[0].status, 'ok');
-    const c = asObjs(g, 'customers').find(x => x.id === '57905'); assert.ok(c.gpsLat.startsWith('13.8')); assert.ok(c.mapLink.includes('13.8'));
+    const c = asObjs(g, 'customers').find(x => x.entityId === '57905'); assert.ok(c.gpsLat.startsWith('13.8')); assert.equal(c.gpsAccuracy,'5');
     assert.ok(asObjs(g, 'changes').some(x => x.entity === 'customers' && x.id === '57905'));
   });
 });
@@ -153,11 +153,11 @@ test('import.commit via SheetsStore is idempotent per bill number / (bill,line) 
 });
 
 test('missing header in the real sheet fails loudly with the tab and column name', async () => {
-  const g = makeSheet(buildFixtures({ customers: 3, now: Date.now() })); g.tabs.gps[0] = g.tabs.gps[0].filter(h => h !== 'accuracy');
+  const g = makeSheet(buildFixtures({ customers: 3, now: Date.now() })); g.tabs.field_events[0] = g.tabs.field_events[0].filter(h => h !== 'gpsAccuracy');
   const real = globalThis.fetch; globalThis.fetch = g.fakeFetch;
   try {
     const s = new SheetsStore({ SPREADSHEET_ID: 'SID', GOOGLE_SA_EMAIL: 'sa@test.iam', GOOGLE_SA_KEY: PEM.replace(/\n/g, '\\n') });
-    await assert.rejects(() => s.headers('gps'), e => e instanceof SchemaError && /gps/.test(e.message) && /accuracy/.test(e.message));
+    await assert.rejects(() => s.headers('field_events'), e => e instanceof SchemaError && /field_events/.test(e.message) && /gpsAccuracy/.test(e.message));
   } finally { globalThis.fetch = real; }
 });
 
