@@ -73,8 +73,8 @@ export default {
         const id = decodeURIComponent(url.pathname.slice(11));
         if (!/^[\w-]{3,120}$/.test(id)) return json({ error: 'fileId ไม่ถูกต้อง' }, 400);
         // only files this CRM recorded (photos.fileId / customers.storePhotoFileIds) can be proxied
-        const [pf, sf] = await Promise.all([store.column('photos', 'fileId'), store.column('customers', 'storePhotoFileIds')]);
-        const known = pf.includes(id) || sf.some(v => v.split(',').map(x => x.trim()).includes(id));
+        const pf = await store.column('photos', 'fileId');
+        const known = pf.includes(id);
         if (!known) return json({ error: 'ไม่พบรูปนี้ในระบบ' }, 404);
         const r = await store.fetchPhoto(id);
         if (!r.ok) return json({ error: `ดึงรูปไม่สำเร็จ (${r.status})` }, 502);
