@@ -20,10 +20,10 @@ export default function home({ m, query = {} }) {
     <div class="sr">${icon('search')}<input id="hs" type="search" value="${esc(query.q || '')}" placeholder="ค้นหา ร้าน รหัส เบอร์ ป้าย สินค้า บิล" autocomplete="off" enterkeyhint="search"></div>
     <div id="hres" class="stack"></div>
     <div class="c hstat">
-      <a data-go="#/customers?f=all"><b>${k.all}</b>ทั้งหมด</a>
-      <a data-go="#/customers?f=current"><b>${k.current}</b>ปัจจุบัน</a>
-      <a data-go="#/customers?f=lapsed"><b>${k.lapsed}</b>ห่างหาย</a>
-      <a data-go="#/customers?f=closed"><b>${k.closed}</b>เลิกกิจการ</a>
+      <a data-go="#/customers?f=all"><b>${D.money(k.all)}</b>ลูกค้าทั้งหมด</a>
+      <a data-go="#/customers?f=current"><b>${D.money(k.current)}</b>ลูกค้าปัจจุบัน</a>
+      <a data-go="#/customers?f=lapsed"><b>${D.money(k.lapsed)}</b>ลูกค้าห่างหาย</a>
+      <a data-go="#/customers?f=closed"><b>${D.money(k.closed)}</b>เลิกกิจการ</a>
     </div>
     <div class="g4 hacts">
       <button class="ab" id="addc" ${S.partial ? 'disabled' : ''}>${icon('plus')}ลูกค้าใหม่</button>
@@ -31,7 +31,7 @@ export default function home({ m, query = {} }) {
       <a class="ab p" href="#/orders?new=1">${icon('cart')}รับออเดอร์</a>
       <a class="ab" href="#/map">${icon('map')}แผนที่</a>
     </div>
-    <div class="c hlab"><div class="lh"><span>${icon('tag')} ป้ายกำกับ</span><button class="btn sm" id="pinlabels">เลือกทางลัด</button></div>
+    <div class="c hlab"><div class="lh"><span>ป้ายกำกับทางลัด</span><button class="btn sm" id="pinlabels">เลือกป้าย ›</button></div>
       ${shortcuts.length ? `<div class="lg">${shortcuts.map(([l, n]) => `<button class="hlr" data-go="#/customers?label=${encodeURIComponent(l)}"><span>${esc(l)}</span><b>${n}</b></button>`).join('')}</div>` : '<div class="empty">ยังไม่ได้เลือกป้ายทางลัด</div>'}
       ${labels.length ? `<a class="lf" href="#/customers?labels=1">ดูป้ายกำกับทั้งหมด (${labels.length}) ›</a>` : ''}
     </div>
