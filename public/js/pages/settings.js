@@ -163,15 +163,15 @@ async function imports({ m }) {
 
 // ---------------- TTX import (real accounting-program export, bills + customers) ----------------
 const stamp = () => { const d = new Date(Date.now() + 7 * 3600000); return `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}`; };
-function importPage({ m }) {
+async function importPage({ m }) {
+  const pending=await readImportJournal();
   return {
     title: 'นำเข้า TTX',
     html: `<div class="stack">${adminOnly()}<div class="banner" style="background:var(--blue-soft);color:var(--ink)">รองรับไฟล์ TTX ของระบบบัญชี 2 แบบ: <b>รายงานการขายรายบิล</b> และ <b>รายงานลูกค้า</b> (cp874) · นำเข้าเฉพาะที่ยังไม่มีในฐาน ไม่เขียนทับของเดิม · ไฟล์เดิมซ้ำถูกปฏิเสธ · รายการผิดปกติเก็บในประวัติการเปลี่ยนแปลง</div>
       <label class="btn line block" for="tf">${icon('import')} เลือกไฟล์ TTX</label><input type="file" id="tf" accept=".ttx,.txt,.csv,.tsv,text/*" class="hide" ${S.user?.isAdmin ? '' : 'disabled'}><div id="resume-import"></div><div id="ti"></div></div>`,
-    async after(root) {
+    after(root) {
       const out = root.querySelector('#ti');
       const picker=root.querySelector("#tf");
-      const pending=await readImportJournal();
       if(pending){
         picker.disabled=true;
         const panel=root.querySelector("#resume-import");
