@@ -25,12 +25,27 @@ export async function execOp(store, op, ctx) {
     const col = await store.column(ex.dedupe.tab, 'opId');
     if (col.includes(ex.dedupe.id)) return { opId: op.opId, status: 'duplicate' };
   }
+  // Completed operations are identified before allocating a new order number.
+  const done = ['order.save','import.commit'].includes(op.type) ? `done:${op.opId}` : '';
+  if(done){
+    const n=await rowOf(store,'changes','changeId',done);
+    if(n){
+      const r=await store.getRow('changes',n);
+      return {opId:op.opId,status:'duplicate',...(op.type==='order.save'?{no:r.entityId}: {})};
+    }
+  }
   // Photo upload (Drive) happens before expansion so the row carries the file id.
   let ex2 = ex;
   // order number taken by a different shop on another device -> allocate the next free number
   let renamedFrom = '';
   if (op.type === 'order.save') {
-    const [nos, cids] = await Promise.all([store.column('orders', 'no'), store.column('orders', 'customerId')]);
+    const [nos, cids, ids] = await Promise.all([store.column('orders', 'no'), store.column('orders', 'customerId'),store.column('orders','opId')]);
+    const previous=ids.indexOf(op.opId);
+    if(previous>=0 && nos[previous]!==String(op.payload.order.no)){
+      renamedFrom=op.payload.order.no;
+      op={...op,payload:{...op.payload,order:{...op.payload.order,no:nos[previous]}}};
+      ex2=expandOp(op,ctx);
+    }
     const i = nos.indexOf(String(op.payload.order.no));
     if (i >= 0 && cids[i] !== String(op.payload.order.customerId)) {
       const m = /^(\d{2})(\d{6})$/.exec(String(op.payload.order.no)); let n = m ? +m[1] : 0; let cand;
@@ -55,12 +70,23 @@ export async function execOp(store, op, ctx) {
     }
   }
 
-  // A header alone is not evidence of a complete order. A completion marker is written
-  // only after the header, items and audit rows have all succeeded.
-  const orderDone = op.type === 'order.save' ? `done:${op.opId}` : '';
-  if (orderDone && (await store.column('changes','changeId')).includes(orderDone))
-    return {opId:op.opId,status:'duplicate',...ex2.result};
   const mutations = [...ex2.mutations];
+  // Reserve the file hash with the exact first-chunk opId in the audit trail.
+  // A different import cannot claim the same file; the same failed chunk may resume.
+  if(op.type==='import.commit' && op.payload.first){
+    const batch=op.payload.batch;
+    const marker='import-start:'+batch.batchId;
+    const n=await rowOf(store,'changes','changeId',marker);
+    if(n){
+      const r=await store.getRow('changes',n);
+      if(r.opId!==op.opId)throw new OpError('ไฟล์นี้เคยนำเข้าแล้ว (fileHash ซ้ำ)','duplicate_file');
+    }else{
+      if((await store.column('IMPORT_BATCHES','fileHash')).includes(String(batch.fileHash)))throw new OpError('ไฟล์นี้เคยนำเข้าแล้ว (fileHash ซ้ำ)','duplicate_file');
+      await store.appendRows('changes',[{changeId:marker,at:ts,entity:'import',entityId:batch.batchId,action:'import.start',opId:op.opId,user:ctx.user,version:'1'}]);
+    }
+    const reserve=mutations.find(m=>m.tab==='IMPORT_BATCHES'&&m.op==='appendUnique');
+    if(reserve)reserve.blockOnDuplicate=false;
+  }
   if (op.type === 'visit.log' && mutations.length > 1) {
     // Write the dedupe row last. A retry after any earlier append can finish
     // the visit without duplicating its already written activity or GPS row.
@@ -193,7 +219,7 @@ export async function execOp(store, op, ctx) {
     const fresh = log.filter(r=>!existing.has(r.changeId));
     if(fresh.length) await store.appendRows('changes', fresh);
   }
-  if(orderDone) await store.appendRows('changes',[{changeId:orderDone,at:ts,entity:'orders',entityId:String(op.payload.order.no),action:'operation.complete',user:ctx.user,opId:op.opId,deviceId:ctx.deviceId||'',version:'1'}]);
+  if(done) await store.appendRows('changes',[{changeId:done,at:ts,entity:op.type==='order.save'?'orders':'import',entityId:String(op.payload.order?.no||op.payload.batch?.batchId||''),action:'operation.complete',user:ctx.user,opId:op.opId,deviceId:ctx.deviceId||'',version:'1'}]);
   return { opId: op.opId, status: 'ok', ...ex2.result, ...(renamedFrom ? { renamedFrom, no: op.payload.order.no } : {}) };
 }
 
