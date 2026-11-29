@@ -11,7 +11,7 @@ const adminOnly = () => (S.user?.isAdmin ? '' : `<div class="banner">ฟัง�
 
 export default function settings(ctx) {
   const sub = ctx.params[0];
-  const page = { cycle, labels, import: importPage, quality, imports, codes, changes, sync }[sub];
+  const page = { cycle, labels, import: importPage, quality, imports, codes, changes, sync, access }[sub];
   if (sub && !page) return { html: `<div class="empty">ไม่พบหน้านี้</div>` };
   return page ? page(ctx) : index(ctx);
 }
@@ -28,6 +28,7 @@ function index({ m }) {
       ${row('import', 'import', 'นำเข้า TTX', 'นำเข้าบิลจากไฟล์ (ผู้ดูแล)')}
       ${row('quality', 'shield', 'ตรวจคุณภาพข้อมูล', q ? `พบ ${q} รายการที่ควรตรวจ` : 'ไม่พบปัญหาสำคัญ')}
       ${row('imports', 'report', 'ตรวจประวัติการนำเข้า', 'รอบนำเข้าและรายการรอตรวจ')}
+      ${S.user?.isAdmin ? row('access', 'shield', 'สิทธิ์ผู้ใช้งาน', 'เพิ่มและจัดการบัญชี Google') : ''}
       ${S.user?.isAdmin ? row('changes', 'clock', 'ประวัติการเปลี่ยนแปลง', 'ค้นหาการแก้ไขและการบันทึกข้อมูล') : ''}
       ${row('codes', 'warn', 'ตรวจรหัส/ชื่อสินค้าที่ไม่ตรงทะเบียน', 'เฉพาะแสดงรายการ ไม่ตัดสินว่าผิด')}
       ${row('sync', 'refresh', 'ซิงก์ และบัญชี', pendingCount() ? `รอส่ง ${pendingCount()} รายการ` : 'ข้อมูลล่าสุด')}
@@ -301,5 +302,33 @@ function sync({ m }) {
       root.querySelector('#cc').onclick = async () => { await clearCache(); toast('ล้างแคชแล้ว'); setTimeout(() => location.reload(), 600); };
       root.querySelector('#lo').onclick = async () => { await logout(); location.reload(); };
     },
+  };
+}
+
+async function access() {
+  if (!S.user?.isAdmin) return { title: 'สิทธิ์ผู้ใช้งาน', html: adminOnly() };
+  let rows;
+  try { const r = await api('/api/tab/ACCESS'); rows = rowsToObjects(r.valueRanges[0].values); }
+  catch (e) { return { title: 'สิทธิ์ผู้ใช้งาน', html: '<div class="banner bad">'+esc(e.message)+'</div>' }; }
+  return {
+    title: 'สิทธิ์ผู้ใช้งาน',
+    html: '<div class="stack"><div class="card"><form id="accessForm"><label>บัญชี Google<input name="email" type="email" required maxlength="254" placeholder="name@gmail.com"></label><label>สิทธิ์<select name="role"><option value="sales">พนักงานขาย</option><option value="admin">ผู้ดูแลระบบ</option></select></label><label>สถานะ<select name="active"><option value="true">เปิดใช้งาน</option><option value="false">ปิดใช้งาน</option></select></label><button class="btn grad block" type="submit">บันทึกสิทธิ์</button></form></div><div class="list" id="accessList">'+rows.map((r,i)=>'<button type="button" class="li" data-access="'+i+'"><div class="grow"><div class="t">'+esc(r.email)+'</div><div class="s">'+esc(r.role)+' · '+(/^(true|1|yes)$/i.test(r.active)?'เปิดใช้งาน':'ปิดใช้งาน')+'</div></div>แก้ไข</button>').join('')+'</div></div>',
+    after(root) {
+      const form = root.querySelector('#accessForm');
+      root.querySelector('#accessList').addEventListener('click', e => {
+        const b = e.target.closest('[data-access]'); if (!b) return;
+        const r = rows[Number(b.dataset.access)]; if (!r) return;
+        form.elements.email.value = r.email;
+        form.elements.role.value = r.role === 'admin' ? 'admin' : 'sales';
+        form.elements.active.value = /^(true|1|yes)$/i.test(r.active) ? 'true' : 'false';
+      });
+      form.addEventListener('submit', async e => {
+        e.preventDefault(); const b = form.querySelector('button'); b.disabled = true;
+        try {
+          await api('/api/access', {method:'POST',body:{email:form.elements.email.value,role:form.elements.role.value,active:form.elements.active.value==='true'}});
+          toast('บันทึกสิทธิ์แล้ว'); location.reload();
+        } catch (err) { toast(err.message); b.disabled = false; }
+      });
+    }
   };
 }
