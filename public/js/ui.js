@@ -1,6 +1,8 @@
 // Tiny UI helpers: escaping, icons, sheets, toasts. All pages share these so the theme stays uniform.
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const P = {
+  cloud: 'M6 18h12a4 4 0 000-8h-1a6 6 0 00-11-1 4.5 4.5 0 000 9z',
+  receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4',
   home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
   users: 'M16 20v-1.5a3.5 3.5 0 00-3.5-3.5h-5A3.5 3.5 0 004 18.5V20M10 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7M20 20v-1.5a3.5 3.5 0 00-2.6-3.4M15.5 4.2a3.5 3.5 0 010 6.6',
   pin: 'M12 21s7-6.2 7-11.5A7 7 0 005 9.5C5 14.8 12 21 12 21zM12 12a2.5 2.5 0 100-5 2.5 2.5 0 000 5',
