@@ -146,7 +146,7 @@ function showLogin(msg = '') {
     return;
   }
   if (!S.health?.googleClientId) {
-    if (!msg) $('#gbtn').textContent = 'ยังไม่ได้ตั้งค่าการเข้าสู่ระบบ Google';
+    $('#gbtn').innerHTML = '<button class="btn grad block" id="login-reload">เข้าสู่ระบบอีกครั้ง</button>'; $('#login-reload').onclick = () => location.assign('/?login=retry');
     return;
   }
   loadGoogleScript().then(() => {
@@ -225,7 +225,13 @@ async function watchServiceWorker() {
 
 (async () => {
   paintShell(null);
-  try { await init(); } catch (e) { $('#view').innerHTML = `<div class="banner bad">ติดต่อเซิร์ฟเวอร์ไม่ได้: ${esc(e.message)}</div>`; return; }
+  try { await init(); } catch (e) {
+    showLogin(e.message || 'ติดต่อเซิร์ฟเวอร์ไม่ได้');
+    const button = $('#gbtn');
+    button.innerHTML = '<button class="btn grad block" id="login-reload">เข้าสู่ระบบอีกครั้ง</button>';
+    $('#login-reload').onclick = () => location.assign('/?login=retry');
+    return;
+  }
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     watchServiceWorker().catch(() => {});
   }
