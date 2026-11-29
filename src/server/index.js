@@ -29,7 +29,7 @@ export default {
     try {
       const store = getStore(env);
       if (url.pathname === '/api/health') {
-        return json({ ok: true, version: VERSION, mode: store.mode, authMode: env.AUTH_MODE || 'google', googleClientId: env.AUTH_MODE === 'dev' ? '' : env.GOOGLE_CLIENT_ID || '' });
+        return json({ ok: true, version: VERSION, mode: store.mode, dataset: store.mode === 'sheets' ? store.id : 'preview-memory', authMode: env.AUTH_MODE || 'google', googleClientId: env.AUTH_MODE === 'dev' ? '' : env.GOOGLE_CLIENT_ID || '' });
       }
       const me = await authenticate(req, env, store);
       const ctx = { now: Date.now(), user: me.email, isAdmin: me.isAdmin, deviceId: req.headers.get('x-device-id') || '' };
@@ -92,6 +92,8 @@ export default {
         const body = await req.json().catch(() => null);
         if (!body || !Array.isArray(body.ops)) return json({ error: 'รูปแบบคำขอไม่ถูกต้อง' }, 400);
         if (body.ops.length > MAX_OPS_PER_REQUEST) return json({ error: `ส่งได้ครั้งละไม่เกิน ${MAX_OPS_PER_REQUEST} คำสั่ง` }, 400);
+        const dataset = store.mode === 'sheets' ? store.id : 'preview-memory';
+        if (body.ops.some(o => o.dataset !== dataset)) return json({error:'งานจากฐานข้อมูลอื่นหรือเวอร์ชันเดิม ต้องตรวจสอบก่อนซิงก์'},409);
         const results = await execBatch(store, body.ops, { ...ctx, deviceId: body.deviceId || ctx.deviceId });
         return json({ results });
       }
