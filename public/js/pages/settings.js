@@ -255,7 +255,7 @@ async function changes() {
   } catch (error) {
     return { title: 'ประวัติการเปลี่ยนแปลง', html: `<div class="banner bad">${esc(error.message)}</div>` };
   }
-  const row = change => `<details class="card"><summary>${esc(change.action)} · ${esc(change.entity)} ${esc(change.id)} <small class="muted">${fmtDateTime(change.at)}</small></summary>
+  const row = change => `<details class="card"><summary>${esc(change.action)} · ${esc(change.entity)} ${esc(change.entityId)} <small class="muted">${fmtDateTime(change.at)}</small></summary>
     <div class="sm muted">${esc(change.user)}</div><dl class="kv"><dt>ก่อนแก้</dt><dd>${esc(change.before || '—')}</dd><dt>หลังแก้</dt><dd>${esc(change.after || '—')}</dd></dl></details>`;
   return {
     title: 'ประวัติการเปลี่ยนแปลง',
@@ -264,7 +264,7 @@ async function changes() {
       const box = root.querySelector('#changes-list'), input = root.querySelector('#changes-search');
       const draw = () => {
         const query = D.normText(input.value);
-        const matches = rows.filter(r => !query || D.normText([r.entity, r.id, r.action, r.user].join(' ')).includes(query));
+        const matches = rows.filter(r => !query || D.normText([r.entity, r.entityId, r.action, r.user].join(' ')).includes(query));
         box.innerHTML = matches.length ? pager(matches, row, { id: 'changes' }) : emptyMsg('ไม่พบรายการ');
         bindPager(box, matches, row, { id: 'changes' });
       };
