@@ -1,4 +1,4 @@
-# Manual deploy. Runs the full test suite first. Needs repo secrets CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID.
+# Approved release retry. Runs the full test suite first. Needs repo secrets CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID.
 # Worker secrets (GOOGLE_SA_EMAIL / GOOGLE_SA_KEY) are set once with `wrangler secret put` - see docs/DEPLOY.md.
 name: Deploy
 on:
