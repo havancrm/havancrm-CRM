@@ -485,7 +485,27 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
   });
   await step('TTX bills report (real layout): new bills, VAT line dropped + VAT_OUT, existing bill untouched, review rows in aCRM wording', async () => {
     const before = await raw(); await go('#/settings/import'); await page.setInputFiles('#tf', { name: 'บิล-synthetic.ttx', mimeType: 'text/plain', buffer: FX('synthetic-bills.ttx') }); await page.waitForSelector('#go', { timeout: 8000 });
-    const t = await page.locator('#ti').innerText(); ok(t.includes('รายงานรายบิล') && t.includes('3 บิล / 3 รายการ') && t.includes('ตรง footer'), t.slice(0, 400)); await shot('import-bills'); await page.click('#go');
+    const t = await page.locator('#ti').innerText(); ok(t.includes('รายงานรายบิล') && t.includes('3 บิล / 3 รายการ') && t.includes('ตรง footer'), t.slice(0, 400)); await shot('import-bills');
+    // Simulate a lost response after the server has committed the first chunk.
+    let lost=false;
+    const interrupt=async route=>{
+      const body=route.request().postDataJSON();
+      if(!lost && body.ops?.some(o=>o.type==='import.commit')){
+        const response=await route.fetch(); const result=await response.json();
+        ok(result.results[0].status==='ok','first chunk not committed');
+        lost=true; await route.abort('failed'); return;
+      }
+      await route.continue();
+    };
+    await page.route('**/api/ops',interrupt);
+    await page.click('#go');
+    await page.waitForFunction(()=>document.querySelector('#pr')?.textContent.includes('หยุดที่ผิดพลาด'),null,{timeout:12000});
+    ok(lost,'network interruption not exercised');
+    await page.unroute('**/api/ops',interrupt);
+    // Close and reopen the tab, preserving only durable browser storage.
+    await page.close();page=await ctx.newPage();page.setDefaultTimeout(9000);
+    await page.goto(BASE+'/#/settings/import');await page.waitForSelector('#resume-ttx',{timeout:15000});
+    await page.click('#resume-ttx');
     await page.waitForFunction(() => location.hash.includes('imports'), null, { timeout: 12000 }); const r = await raw();
     ok(r.bills.length === before.bills.length + 3 && r.bill_items.length === before.bill_items.length + 3, 'rows');
     const b2 = r.bills.find(b => b.no === '910002'); ok(b2.vatMode === 'VAT_OUT' && b2.paymentTerm === 'โอน' && b2.openedBy === 'เหมียว' && b2.date === '2569-12-05'.replace('2569', '2026') && b2.salesperson, JSON.stringify(b2));
@@ -560,6 +580,25 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
     }finally{await other.close();}
   });
 
+  await step('new dashboard totals, pinned labels, two recent bills and product registry',async()=>{
+    await go('#/');ok((await page.locator('.inv').innerText()).includes('เฉลี่ย'),'monthly average missing');
+    await page.click('#pinlabels');await page.waitForSelector('#pinlist input');
+    const first=page.locator('#pinlist input').first();const name=await first.getAttribute('value');
+    for(const checkbox of await page.locator('#pinlist input:checked').all())await checkbox.uncheck();
+    await first.check();await page.click('#pinsave');
+    await page.waitForFunction(()=>document.querySelectorAll('.hlab .hlr').length===1);
+    await page.reload();await page.waitForSelector('.hlab .hlr');ok((await page.locator('.hlab .hlr').innerText()).includes(name),'pin not retained');
+    await page.click('#pinlabels');await page.click('#pinreset');
+    await go('#/c/'+CID);ok(await page.locator('#view [data-bill]').count()===2,'latest two bills');
+    await go('#/settings/products','#pq');await page.fill('#pq',String(M0.products[0].code));await page.waitForSelector('#pl [data-prod]');ok((await page.locator('#pl').innerText()).includes(M0.products[0].code),'product search');
+    await noOverflow('product registry');
+  });
+  await step('create label from all-labels screen and sync to the customer',async()=>{
+    await go('#/customers?labels=1','#addlabel');await page.click('#addlabel');
+    const label='E2E-label-'+Date.now();await page.fill('#newlabel',label);await page.fill('#findlabelcust',CID);
+    await page.locator('#labelcusts [data-cid="'+CID+'"]').click();await page.click('#savelabel');
+    ok(await until(async()=> (await raw()).customer_labels.some(x=>x.customerId===CID&&x.label===label)),'new label not saved');
+  });
   console.log('\n== Performance at delivery scale (1,383 customers / 9,922 bills / 30,811 items) ==');
   await step('domain computations at full scale stay fast', async () => {
     const { buildFixtures } = await import('../../src/server/fixtures.js'); const big = buildFixtures({ now: NOW, customers: 1383, billsPerCustomer: 7, seed: 3 });
