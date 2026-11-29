@@ -351,7 +351,14 @@ export function expandOp(op, ctx) {
   const mapped = [];
   for (const original of ex.mutations) {
     const m = {...original}, old = m.tab;
-    if (old === 'IMPORT_REVIEW') throw new OpError('ต้องตรวจรายการนำเข้าที่มีข้อสงสัยก่อนบันทึก', 'review_required');
+    if (old === 'IMPORT_REVIEW') {
+      if (m.op === 'appendUnique') {
+        mapped.push({tab:'changes',op:'appendUnique',col:'changeId',rows:m.rows.map(r=>({changeId:'review:'+r.reviewId,at:ts,entity:'import_review',entityId:r.reviewId,action:'review.pending',before:'',after:JSON.stringify(r),user:by,opId:op.opId,deviceId:str(ctx.deviceId),version:'1'}))});
+      } else if (m.op === 'update') {
+        mapped.push({tab:'changes',op:'reviewResolve',key:{col:'changeId',val:'review:'+m.key.val},patch:m.patch,mustExist:true});
+      }
+      continue;
+    }
     if (old === 'customers' && m.op === 'appendCsv' && m.field === 'storePhotoFileIds') continue;
     if (old === 'systemSettings' && m.op === 'mergeSettings') {
       for (const [key,value] of Object.entries(m.data)) mapped.push({tab:old,op:'upsert',key:{col:'key',val:key},row:{key,value:String(value),updatedAt:ts},log:true});
