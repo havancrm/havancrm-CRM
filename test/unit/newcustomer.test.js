@@ -56,7 +56,7 @@ test('customer.assignCode rewrites the id in every tab, refuses an existing code
   const tid = c.customerId;
   await ops({ type: 'visit.log', opId: oid(), payload: { customerId: tid, kind: 'visit', note: 'เข้าพบร้านใหม่', lat: 13.7, lng: 100.5 } },
     { type: 'order.save', opId: oid(), payload: { order: { no: '01261169', customerId: tid, status: 'รอส่ง' }, lines: [{ code: '4012', name: 'a', qty: 1, price: 10 }] } });
-  const forbidden = await call('/api/ops', { ops: [{ type: 'customer.assignCode', opId: oid(), payload: { customerId: tid, newId: '98765' } }] }, 'sales@local');
+  const forbidden = await call('/api/ops', { ops: [{ type: 'customer.assignCode', dataset:'preview-memory', opId: oid(), payload: { customerId: tid, newId: '98765' } }] }, 'sales@local');
   assert.equal(forbidden.results[0].code, 'forbidden');
   const taken = (await raw()).customers[0].id;
   assert.equal((await ops({ type: 'customer.assignCode', opId: oid(), payload: { customerId: tid, newId: taken } }))[0].code, 'already_exists');
@@ -64,8 +64,8 @@ test('customer.assignCode rewrites the id in every tab, refuses an existing code
   const [r] = await ops({ type: 'customer.assignCode', opId: oid(), payload: { customerId: tid, newId: '98765' } });
   assert.equal(r.status, 'ok');
   const x = await raw();
-  for (const t of ['customers', 'customer_phones', 'customer_labels', 'visits', 'orders', 'activities', 'gps']) assert.ok(x[t].some(row => (row.id || row.customerId) === '98765'), t);
-  for (const t of ['customers', 'customer_phones', 'customer_labels', 'visits', 'orders', 'activities', 'gps']) assert.ok(!x[t].some(row => (row.id || row.customerId) === tid), t + ' still has temp id');
+  for (const t of ['customers', 'customer_phones', 'customer_labels', 'field_events', 'orders']) assert.ok(x[t].some(row => (row.id || row.customerId) === '98765'), t);
+  for (const t of ['customers', 'customer_phones', 'customer_labels', 'field_events', 'orders']) assert.ok(!x[t].some(row => (row.id || row.customerId) === tid), t + ' still has temp id');
 });
 
 test('order number follows aCRM: NN + ddmmyy(BE); a number taken by another shop is renumbered on the server', async () => {
@@ -89,11 +89,11 @@ test('import.commit: customers + orderLinks (เชื่อมบิล) + revi
   const x = await raw(); const o = x.orders.find(o => o.no === '01261169');
   assert.equal(o.status, 'ส่งแล้ว'); assert.equal(o.billNo, '909090'); assert.equal(o.note, 'เชื่อมบิล 909090');
   const bt = rowsToObjects((await call('/api/tab/IMPORT_BATCHES')).valueRanges[0].values)[0];
-  assert.equal(bt.format, 'TTX cp874'); assert.equal(bt.status, 'ok'); assert.equal(bt.source, 'TTX ในแอป');
+  assert.equal(bt.kind, 'bills'); assert.equal(bt.status, 'ok'); assert.equal(bt.fileName, 'x.ttx');
   const rv = rowsToObjects((await call('/api/tab/IMPORT_REVIEW')).valueRanges[0].values)[0]; assert.equal(rv.status, 'pending'); assert.equal(rv.severity, 'low');
   const [c] = await ops({ type: 'import.commit', opId: oid(), payload: { batch: { ...batch, kind: 'customers' }, customers: [{ customer: { id: '88001', name: 'ร้านจาก TTX', address: 'x', contactName: '', paymentTerm: 'เงินสด', billClerk: 'ฝน', activeFlag: '' }, phones: ['081-111-2222'] }] } });
   assert.equal(c.status, 'ok');
-  const y = await raw(); assert.ok(y.customers.some(z => z.id === '88001')); assert.ok(y.activities.some(a => a.type === 'เพิ่มลูกค้า' && a.customerId === '88001' && a.note.includes('นำเข้าจาก TTX')));
+  const y = await raw(); assert.ok(y.customers.some(z => z.id === '88001')); assert.ok(y.field_events.some(a => a.type === 'เพิ่มลูกค้า' && a.customerId === '88001' && a.note.includes('นำเข้าจาก TTX')));
   assert.equal(y.customer_phones.filter(p => p.customerId === '88001').length, 1);
 });
 
