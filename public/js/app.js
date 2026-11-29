@@ -45,7 +45,7 @@ function paintHeader(title, top) {
   const state = S.paused ? 'พักซิงก์' : S.syncing || S.sending ? 'กำลังซิงก์…' : !S.online ? 'ออฟไลน์' : failed ? `ค้าง ${failed}` : pend ? `รอส่ง ${pend}` : (S.lastSync ? `ซิงก์ ${new Date(S.lastSync).toTimeString().slice(0, 5)}` : 'ยังไม่ได้ซิงก์');
   const cls = !S.online ? 'x' : failed ? 'err' : pend ? 'w' : '';
   const d = new Date(), be = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear() + 543}`;
-  $('#hdr').innerHTML = `<div class="rw"><div class="brand"><i></i><span id="ttl">CRM</span></div>${!S.paused && (S.syncing || S.sending) ? '<button class="hbtn" data-cancel-sync aria-label="ยกเลิกซิงก์" title="ยกเลิกซิงก์">×</button>' : ''}<button class="hbtn" data-go="#/settings/sync" aria-label="อัปเดต/ซิงก์">${icon('refresh')}${failed ? `<em class="bdg">${failed}</em>` : ''}</button></div><button class="st" data-go="#/settings/sync" aria-label="สถานะซิงก์">${be} · <span class="dot ${cls}"></span> ${state}</button>`;
+  $('#hdr').innerHTML = `<div class="rw"><div class="brand"><span id="ttl">CRM</span></div>${!S.paused && (S.syncing || S.sending) ? '<button class="hbtn" data-cancel-sync aria-label="ยกเลิกซิงก์" title="ยกเลิกซิงก์">×</button>' : ''}<button class="hbtn" data-go="#/settings/sync" aria-label="อัปเดต/ซิงก์">${icon('refresh')}${failed ? `<em class="bdg">${failed}</em>` : ''}</button></div><button class="st" data-go="#/settings/sync" aria-label="สถานะซิงก์">${be} · <span class="dot ${cls}"></span> ${state}</button>`;
 }
 export const setTitle = t => { document.title = `${t} · CRM`; };
 
