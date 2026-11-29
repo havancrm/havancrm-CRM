@@ -45,7 +45,7 @@ export async function execOp(store, op, ctx) {
     ex2 = expandOp(op, { ...ctx, fileId: up.fileId, folderId: up.folderId });
   }
   const log = [];
-  const addLog = (entity, id, action, before, after) => log.push({ at: ts, entity, id: String(id), action, before: clip(before ?? ''), after: clip(after ?? ''), opId: op.opId, deviceId: ctx.deviceId || '', user: ctx.user });
+  const addLog = (entity, id, action, before, after) => log.push({ changeId: `${op.opId}:${log.length + 1}`, at: ts, entity, entityId: String(id), version: '1', action, before: clip(before ?? ''), after: clip(after ?? ''), opId: op.opId, deviceId: ctx.deviceId || '', user: ctx.user });
 
   // Validate targets first so a bad key doesn't leave half an operation behind.
   for (const m of ex2.mutations) {
