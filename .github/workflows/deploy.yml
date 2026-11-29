@@ -2,6 +2,9 @@
 # Worker secrets (GOOGLE_SA_EMAIL / GOOGLE_SA_KEY) are set once with `wrangler secret put` - see docs/DEPLOY.md.
 name: Deploy
 on:
+  push:
+    branches: [crm-cleanup-14-sheets]
+    paths: ['.github/workflows/deploy.yml']
   workflow_dispatch:
     inputs:
       target:
@@ -24,4 +27,4 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: ${{ inputs.target == 'production' && 'deploy' || 'versions upload' }}
+          command: ${{ (github.event_name == 'push' || inputs.target == 'production') && 'deploy' || 'versions upload' }}
