@@ -11,7 +11,7 @@ const adminOnly = () => (S.user?.isAdmin ? '' : `<div class="banner">ฟัง�
 
 export default function settings(ctx) {
   const sub = ctx.params[0];
-  const page = { cycle, labels, import: importPage, quality, imports, codes, changes, sync, access, products }[sub];
+  const page = { cycle, labels, import: importPage, quality, imports, codes, changes, sync, access, products, logo }[sub];
   if (sub && !page) return { html: `<div class="empty">ไม่พบหน้านี้</div>` };
   return page ? page(ctx) : index(ctx);
 }
@@ -23,6 +23,7 @@ function index({ m }) {
     title: 'ตั้งค่า',
     html: `<div class="stack"><div class="card soft"><div class="b">${esc(S.user?.email || '')}</div><div class="xs muted">สิทธิ์: ${esc(S.user?.role || '-')}${S.user?.isAdmin ? ' (ผู้ดูแล)' : ''} · เวอร์ชัน ${esc(VERSION)}</div></div>
     <div class="list">
+      ${S.user?.isAdmin ? row('logo','gear','โลโก้แอป','เปลี่ยนรูปหรือคืนค่าเริ่มต้น') : ''}
       ${row('cycle', 'clock', 'รอบซื้อ / เกณฑ์ลูกค้าห่างหาย', `ห่างหาย > ${m.settings.dormDays} วัน · รอบปกติ ${m.settings.visitDef} วัน`)}
       ${row('labels', 'tag', 'ป้ายกำกับ', 'จัดการป้ายกำกับลูกค้า')}
       ${row('products', 'search', 'ทะเบียนสินค้า', `ค้นหารหัส ชื่อ และกลุ่มสินค้า · ${m.products.length} รายการ`)}
@@ -361,4 +362,15 @@ function products({m}) {
     const draw=()=>{const term=D.normText(q.value);const rows=all.filter(p=>(!g.value||p.productGroup===g.value)&&(!term||D.normText(p.code).includes(term)||D.normText(p.name).includes(term)));root.querySelector('#pc').textContent=rows.length+' รายการ';l.innerHTML=rows.length?pager(rows,row,{id:'products'}):emptyMsg('ไม่พบสินค้า');bindPager(l,rows,row,{id:'products'});};
     q.addEventListener('input',debounce(draw));g.addEventListener('change',draw);l.addEventListener('click',e=>{const p=e.target.closest('[data-prod]');if(p)openProduct(m,p.dataset.prod);});draw();
   }};
+}
+
+function logo({m}){
+ const current=m.raw.systemSettings?.filter(r=>r.key==='appLogo').at(-1)?.value||'';
+ const valid=s=>/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(s)&&s.length<=30000;
+ return {title:'โลโก้แอป',html:`<div class="stack">${adminOnly()}<img id="logo-preview" alt="ตัวอย่างโลโก้" src="${valid(current)?esc(current):'/icon.svg'}" style="width:112px;height:112px;border-radius:24px;object-fit:contain;margin:12px auto"><input id="logo-file" type="file" accept="image/png,image/jpeg,image/webp" ${S.user?.isAdmin?'':'disabled'}><button id="logo-save" class="btn grad block" disabled>บันทึกโลโก้</button><button id="logo-reset" class="btn line block" ${S.user?.isAdmin?'':'disabled'}>คืนค่าเริ่มต้น</button><div class="t">รูปจะถูกจัดเป็นสี่เหลี่ยมจัตุรัสโดยไม่ตัดภาพ ไอคอนบนหน้าจอโฮมอาจต้องเพิ่มแอปใหม่</div></div>`,after(root){
+ let value=current;const file=root.querySelector('#logo-file'),save=root.querySelector('#logo-save'),preview=root.querySelector('#logo-preview');
+ file.onchange=async()=>{save.disabled=true;const f=file.files[0];if(!f)return;try{if(f.size>10000000)throw Error('ไฟล์ใหญ่เกิน 10 MB');const im=await createImageBitmap(f);const cv=document.createElement('canvas');cv.width=cv.height=192;const x=cv.getContext('2d');x.fillStyle='#1B2F57';x.fillRect(0,0,192,192);const s=Math.min(192/im.width,192/im.height);x.drawImage(im,(192-im.width*s)/2,(192-im.height*s)/2,im.width*s,im.height*s);im.close();value=cv.toDataURL('image/webp',0.8);if(!valid(value))throw Error('รูปไม่รองรับหรือมีรายละเอียดมากเกินไป');preview.src=value;save.disabled=false;}catch(e){toast(e.message);}};
+ async function persist(v){if(!S.user?.isAdmin)return;save.disabled=true;try{await enqueue('settings.save',{data:{appLogo:v}});await flush();toast('ส่งการเปลี่ยนแปลงแล้ว ตรวจสถานะซิงก์ได้');}catch(e){toast(e.message);}finally{save.disabled=false;}}
+ save.onclick=()=>persist(value);root.querySelector('#logo-reset').onclick=()=>{value='';preview.src='/icon.svg';persist('');};
+ }};
 }
