@@ -12,7 +12,7 @@ export default function home({ m, query = {} }) {
   const due = sug.today.length + sug.over.length + sug.late.length;
   const labels = D.customerLabelCounts(m);
   const html = `
-    <a class="inv" href="#/sales"><div><div class="t">ยอดขายเดือนนี้</div><div class="f6 num">${D.money(sales.total)} ฿</div></div><div class="ta-r t">${sales.billCount} บิล ›</div></a>
+    <a class="inv" href="#/sales"><div><div class="t">ยอดขายเดือนนี้</div><div class="f6 num">${D.money(sales.total)} ฿</div></div><div class="ta-r t">${sales.billCount} บิล · ${[...sales.byCust.keys()].filter(id=>id && id!=='000').length} ร้าน<br>เฉลี่ย ${D.money(sales.billCount?sales.total/sales.billCount:0)} ฿/บิล ›</div></a>
     <div class="sr">${icon('search')}<input id="hs" type="search" value="${esc(query.q || '')}" placeholder="ค้นหา ร้าน รหัส เบอร์ ป้าย สินค้า บิล" autocomplete="off" enterkeyhint="search"></div>
     <div id="hres" class="stack"></div>
     <div class="c hstat">
