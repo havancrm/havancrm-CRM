@@ -13,6 +13,7 @@ const SHELL = [
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL.map(url => new Request(url, { cache: 'reload' })))));
 });
+self.addEventListener('message',e=>{if(e.data?.type==='ACTIVATE_UPDATE')e.waitUntil(self.skipWaiting());});
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('havan-crm-') && key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim()));
 });
