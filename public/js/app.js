@@ -114,6 +114,11 @@ function showLogin(msg = '') {
   el.innerHTML = `<div class="box"><div style="width:64px;height:64px;margin:0 auto 14px;border-radius:16px;background:var(--grad);display:grid;place-items:center;color:#fff;font-weight:800;font-size:28px">H</div>
     <h2 style="margin-bottom:4px">CRM</h2><p class="muted sm" style="margin-bottom:18px">เข้าสู่ระบบด้วยบัญชี Google ที่ได้รับอนุญาต</p>
     ${msg ? `<div class="banner bad" style="margin-bottom:12px">${esc(msg)}</div>` : ''}<div id="gbtn" style="display:flex;justify-content:center"></div></div>`;
+  if(S.health?.authMode==='access'){
+    $('#gbtn').innerHTML='<button class="btn grad block" id="access-retry">เข้าสู่ระบบด้วยอีเมล</button>';
+    $('#access-retry').onclick=()=>location.assign('/cdn-cgi/access/logout');
+    return;
+  }
   if (!S.health?.googleClientId) {
     if (!msg) $('#gbtn').textContent = 'ยังไม่ได้ตั้งค่าการเข้าสู่ระบบ Google';
     return;
@@ -126,7 +131,7 @@ function showLogin(msg = '') {
 
 async function start() {
   try {
-    if (S.health.authMode !== 'dev' && !S.token) return showLogin();
+    if (S.health.authMode === 'google' && !S.token) return showLogin();
     await whoami();
   } catch (e) {
     if (e.status === 401) { setToken(''); return showLogin(e.message); }
