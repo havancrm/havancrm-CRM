@@ -148,7 +148,7 @@ async function imports({ m }) {
   return {
     title: 'ประวัติการนำเข้า',
     html: `<div class="stack"><div class="sec" style="margin-top:0">รอบนำเข้า (${batches.length})</div>
-      <div class="list">${batches.map(b => `<div class="li" style="cursor:default"><div class="grow"><div class="t ell">${esc(b.fileName || b.batchId)}</div><div class="s">${fmtDateTime(b.at)} · ${esc(b.format)} · ${esc(b.user)}</div><div class="xs faint">${esc(b.summary)}</div></div><span class="badge ok">${esc(b.status)}</span></div>`).join('') || emptyMsg('ยังไม่มีการนำเข้า')}</div>
+      <div class="list">${batches.map(b => `<div class="li" style="cursor:default"><div class="grow"><div class="t ell">${esc(b.fileName || b.batchId)}</div><div class="s">${fmtDateTime(b.at)} · ${esc(b.kind)} · ${esc(b.user)}</div><div class="xs faint">${esc(b.batchId)}</div></div><span class="badge ok">${esc(b.status)}</span></div>`).join('') || emptyMsg('ยังไม่มีการนำเข้า')}</div>
       <div class="row between"><div class="sec" style="margin:0">รายการรอตรวจ (${open.length} / ${reviews.length})</div><button class="btn line sm" id="ex">${icon('dl')} CSV</button></div>
       <label class="search">${icon('search')}<input id="rq" type="search" placeholder="ค้นหารายการตรวจ (รหัสปัญหา เลขบิล)" autocomplete="off"></label>
       <div class="list" id="rl">${reviews.slice().reverse().slice(0, 200).map(r => `<div class="li" data-rv="${esc((r.issueCode + ' ' + r.sourceKey + ' ' + r.entityType + ' ' + r.sourceValue).toLowerCase())}" style="cursor:default;align-items:flex-start"><div class="grow"><div class="t" style="font-weight:500">${esc(r.issueCode)} · ${esc(r.entityType)} ${esc(r.sourceKey)}</div><div class="s">${esc(r.sourceValue)} ${r.existingValue ? '· ' + esc(r.existingValue) : ''}</div><div class="xs faint">${esc(r.suggestedAction)}</div></div>${!['confirmed', 'ignored'].includes(r.status) ? `<button class="btn ghost sm" data-r="${esc(r.reviewId)}">ตรวจแล้ว</button>` : `<span class="badge gray">${esc(r.status)}</span>`}</div>`).join('') || emptyMsg('ไม่มีรายการรอตรวจ')}</div></div>`,
@@ -165,7 +165,7 @@ const stamp = () => { const d = new Date(Date.now() + 7 * 3600000); return `${d.
 function importPage({ m }) {
   return {
     title: 'นำเข้า TTX',
-    html: `<div class="stack">${adminOnly()}<div class="banner" style="background:var(--blue-soft);color:var(--ink)">รองรับไฟล์ TTX ของระบบบัญชี 2 แบบ: <b>รายงานการขายรายบิล</b> และ <b>รายงานลูกค้า</b> (cp874) · นำเข้าเฉพาะที่ยังไม่มีในฐาน ไม่เขียนทับของเดิม · ไฟล์เดิมซ้ำถูกปฏิเสธ · ผิดปกติลงแท็บ IMPORT_REVIEW</div>
+    html: `<div class="stack">${adminOnly()}<div class="banner" style="background:var(--blue-soft);color:var(--ink)">รองรับไฟล์ TTX ของระบบบัญชี 2 แบบ: <b>รายงานการขายรายบิล</b> และ <b>รายงานลูกค้า</b> (cp874) · นำเข้าเฉพาะที่ยังไม่มีในฐาน ไม่เขียนทับของเดิม · ไฟล์เดิมซ้ำถูกปฏิเสธ · รายการผิดปกติเก็บในประวัติการเปลี่ยนแปลง</div>
       <label class="btn line block" for="tf">${icon('import')} เลือกไฟล์ TTX</label><input type="file" id="tf" accept=".ttx,.txt,.csv,.tsv,text/*" class="hide" ${S.user?.isAdmin ? '' : 'disabled'}><div id="ti"></div></div>`,
     after(root) {
       const out = root.querySelector('#ti');
