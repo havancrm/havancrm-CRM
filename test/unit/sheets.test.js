@@ -136,8 +136,8 @@ test('trailing-empty trimming by Google does not break key lookup or updates', a
   await withStore({}, async (s, g) => {
     const r = await execBatch(s, [{ type: 'customer.geo', opId: oid(), payload: { customerId: '57905', lat: 13.8, lng: 100.6, accuracy: 5 } }], ctx);
     assert.equal(r[0].status, 'ok');
-    const c = asObjs(g, 'customers').find(x => x.entityId === '57905'); assert.ok(c.gpsLat.startsWith('13.8')); assert.equal(c.gpsAccuracy,'5');
-    assert.ok(asObjs(g, 'changes').some(x => x.entity === 'customers' && x.id === '57905'));
+    const c = asObjs(g, 'customers').find(x => x.id === '57905'); assert.ok(c.gpsLat.startsWith('13.8')); assert.equal(c.gpsAccuracy,'5');
+    assert.ok(asObjs(g, 'changes').some(x => x.entity === 'customers' && x.entityId === '57905'));
   });
 });
 
