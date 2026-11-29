@@ -522,7 +522,8 @@ export function overdueBefore(m, ymd) {              // rounds that fell due bef
   return out.sort((a, b) => (a.st.dueDate < b.st.dueDate ? -1 : 1));
 }
 
-// Calendar for a month: day -> [{c, reason}]. Reasons: 'นัดหมาย' (follow-up task recorded by sales), 'ถึงรอบ' (customer round).
+// Calendar by ISO date prefix (YYYY-MM for a month, YYYY- for a year): day -> [{c, reason}].
+// Reasons: 'นัดหมาย' (follow-up task recorded by sales), 'ถึงรอบ' (customer round).
 export function monthCalendar(m, ym) {
   const days = new Map();
   const add = (d, c, reason) => {

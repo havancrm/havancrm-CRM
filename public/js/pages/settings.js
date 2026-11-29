@@ -48,8 +48,11 @@ function cycle({ m }) {
     <button class="btn grad block" id="sv" ${S.user?.isAdmin ? '' : 'disabled'}>บันทึกการตั้งค่า</button>
     <div class="xs faint">ค่าบันทึกเป็นแถวใหม่ในแท็บ systemSettings (แถวล่าสุดมีผล) ค่าอื่นที่มีอยู่เดิม เช่น comm, vatRate จะไม่ถูกแตะ</div></div>`,
     after(root) {
+      const fields = [...root.querySelectorAll('input[data-k]')];
+      const markUnsaved = () => root.toggleAttribute('data-unsaved', fields.some(i => i.value !== i.defaultValue));
+      root.addEventListener('input', markUnsaved);
       root.querySelector('#sv').onclick = async e => {
-        const data = {}; root.querySelectorAll('[data-k]').forEach(i => { const v = D.num(i.value); if (String(v) !== String(m.settings[i.dataset.k])) data[i.dataset.k] = v; });
+        const data = {}; fields.forEach(i => { const v = D.num(i.value); if (String(v) !== String(m.settings[i.dataset.k])) data[i.dataset.k] = v; });
         if (!Object.keys(data).length) return toast('ไม่มีการเปลี่ยนแปลง');
         e.target.disabled = true;
         try { await enqueue('settings.save', { data }); toast('บันทึกแล้ว'); history.back(); } catch (er) { toast(er.message); e.target.disabled = false; }

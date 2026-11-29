@@ -50,7 +50,7 @@ function syncAppIcon(){
 function paintShell(route) {
   syncAppIcon();
   const top = route?.top;
-  $('#nav').innerHTML = NAV.map(([k, h, ic, t, f]) => `<a href="${h}" class="${f || ''} ${route?.nav === k ? 'on' : ''}" aria-label="${t}">${f ? `<i>${icon(ic)}</i>` : icon(ic)}<span>${t}</span></a>`).join('');
+  $('#nav').innerHTML = NAV.map(([k, h, ic, t]) => `<a href="${h}" class="${route?.nav === k ? 'on' : ''}" aria-label="${t}">${icon(ic)}<span>${t}</span></a>`).join('');
   paintHeader(route?.title, top);
 }
 function paintHeader(title, top) {
@@ -72,7 +72,9 @@ async function render() {
   current.hash = raw;
   paintShell(route);
   // fresh container each render: drops every listener the previous page attached (no stacked handlers)
-  const old = $('#view'); const view = old.cloneNode(false); old.replaceWith(view);
+  const old = $('#view'); const view = old.cloneNode(false);
+  view.removeAttribute('data-unsaved');
+  old.replaceWith(view);
   if (!route) { view.innerHTML = `<div class="empty">ไม่พบหน้านี้<br><a href="#/">กลับหน้าแรก</a></div>`; return; }
   if (!S.model || (S.partial && route.mod !== 'home')) { view.innerHTML = `<div class="empty">${S.paused ? '<button class="btn sm" data-resume-sync>ซิงก์ต่อ</button>' : 'กำลังโหลดข้อมูล…'}</div>`; return; }
   try {
@@ -111,7 +113,7 @@ window.addEventListener('hashchange', render);
 // Re-render on data changes, but never while the user is typing or a sheet is open (checked when the
 // timer FIRES, not when it was scheduled). A deferred refresh is applied as soon as the user is done.
 let rerenderTimer, dirty = false;
-const busy = () => !!document.querySelector('.scrim') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+const busy = () => !!document.querySelector('.scrim, #view[data-unsaved]') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
 function flushRender() {
   clearTimeout(rerenderTimer);
   rerenderTimer = setTimeout(() => {
@@ -171,7 +173,7 @@ async function start() {
     if (e.status === 401 || e.status === 403) { setToken(''); return showLogin(e.message); }
     if (!cached && !S.model) { $('#view').innerHTML = `<div class="banner bad">โหลดข้อมูลไม่สำเร็จ: ${esc(e.message)}<br><button class="btn sm" style="margin-top:8px" onclick="location.reload()">ลองใหม่</button></div>`; return; }
   }
-  render();
+  flushRender();
   flush().catch(e => { if (e.status === 401 || e.status === 403) showLogin('เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง (งานที่ค้างจะไม่หาย)'); });
   // refresh stale data when the app comes back to the foreground
   if (!visibilityBound) {
@@ -185,20 +187,47 @@ async function start() {
   }
 }
 
+async function watchServiceWorker() {
+  const serviceWorker = navigator.serviceWorker;
+  const registration = await serviceWorker.register('/sw.js', { updateViaCache: 'none' });
+  let controller = serviceWorker.controller;
+  let reloadPending = false;
+  let requestedWorker;
+  const apply = () => {
+    const { path } = parseHash();
+    const editor = path.startsWith('/order/') || (path.startsWith('/settings/') && path !== '/settings/sync');
+    if (document.hidden || busy() || editor || S.sending || S.syncing) return;
+    if (reloadPending) {
+      location.reload();
+      return;
+    }
+    const waiting = registration.waiting;
+    if (waiting && waiting !== requestedWorker) {
+      waiting.postMessage({ type: 'ACTIVATE_UPDATE' });
+      requestedWorker = waiting;
+    }
+  };
+  const check = () => { apply(); registration.update().catch(() => {}); };
+  registration.addEventListener('updatefound', () => {
+    const installing = registration.installing;
+    installing?.addEventListener('statechange', apply);
+  });
+  serviceWorker.addEventListener('controllerchange', () => {
+    if (controller && controller !== serviceWorker.controller) reloadPending = true;
+    controller = serviceWorker.controller;
+    apply();
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  window.addEventListener('hashchange', apply);
+  setInterval(apply, 5000);
+  check();
+}
+
 (async () => {
   paintShell(null);
   try { await init(); } catch (e) { $('#view').innerHTML = `<div class="banner bad">ติดต่อเซิร์ฟเวอร์ไม่ได้: ${esc(e.message)}</div>`; return; }
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(async reg=>{
-      const apply=()=>{if(!reg.waiting)return;if(document.querySelector('.scrim')||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'')||S.sending||S.syncing)return;reg.waiting.postMessage({type:'ACTIVATE_UPDATE'});};
-      const check=()=>{apply();reg.update().catch(()=>{});};
-      reg.addEventListener('updatefound',()=>{reg.installing?.addEventListener('statechange',()=>{if(reg.installing?.state==='installed'||reg.waiting)apply();});});
-      let reloading=false;const controlled=!!navigator.serviceWorker.controller;
-      navigator.serviceWorker.addEventListener('controllerchange',()=>{if(controlled&&!reloading){reloading=true;location.reload();}});
-      document.addEventListener('visibilitychange',()=>{if(!document.hidden)check();});
-      document.addEventListener('sheetclose',apply);document.addEventListener('focusout',()=>setTimeout(apply,300));
-      setInterval(apply,5000);check();
-    }).catch(()=>{});
+    watchServiceWorker().catch(() => {});
   }
   await start();
 })();

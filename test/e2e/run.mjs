@@ -224,6 +224,17 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
     const m2 = D.buildModel(await raw(), Date.now()); const ym = apptDay.slice(0, 7); const exp = [...D.monthCalendar(m2, ym).values()].reduce((s, a) => s + a.length, 0);
     const shown = +(await page.locator(`.mcard.sel b`).innerText()); ok(shown === exp && exp >= 1, `month count ${shown} vs ${exp}`);
     ok((await view().innerText()).includes(M0.custById.get(CID).name), 'store listed under month'); await shot('calendar-month-cards');
+    const search = page.locator('#mq');
+    const store = page.locator('#ml a[href="#/c/' + encodeURIComponent(CID) + '"]');
+    await search.fill('ไม่มีร้านนี้ในรายการทดสอบ');
+    ok(await page.locator('#ml').innerText() === 'ไม่พบ', 'missing empty search result');
+    await search.fill(CID);
+    ok(await store.count() > 0, 'search by customer ID');
+    const phone = D.custPhones(m2, CID).map(D.digits).find(p => p.length >= 8);
+    ok(phone, 'missing fixture phone');
+    await search.fill(`(${phone.slice(0, 3)}) ${phone.slice(3)}`);
+    ok(await store.count() > 0 && await store.first().locator('..').getByRole('link', { name: 'โทรหาร้าน' }).count() === 1, 'formatted phone search or call link');
+    await search.fill('');
     await page.locator('.mcard').nth(0).click(); await sleep(200); ok((await page.locator('.mcard.sel span').innerText()).includes('ม.ค.'), 'month tap');
     const y0 = await page.locator('[data-y].on').innerText(); await page.locator('[data-y]').last().click(); await sleep(200); ok((await page.locator('[data-y].on').innerText()) !== y0, 'year switch');
     await page.locator('[data-vm="day"]').click(); await sleep(300); ok(await page.locator('.cal').count() === 1 && await page.locator('.mcard').count() === 0, 'day grid'); await shot('calendar-day');
@@ -430,7 +441,14 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
 
   console.log('\n== Settings, data quality, import ==');
   await step('cycle settings persist to systemSettings (new row), keep comm/vatRate; home counts react', async () => {
-    await go('#/settings/cycle'); await page.fill('[data-k="dormDays"]', '30'); await page.click('#sv'); const r = await until(async () => { const x = await raw(); return x.systemSettings.some(s=>s.key==='dormDays' && Number(s.value)===30) && x; });
+    await go('#/settings/cycle');
+    const days = page.locator('[data-k="dormDays"]');
+    await days.fill('30');
+    await days.blur();
+    await page.evaluate(async () => { const data = await import('/js/data.js'); await data.refresh({ quiet: true }); });
+    await sleep(250);
+    ok(await days.inputValue() === '30', 'background refresh discarded unsaved settings');
+    await page.click('#sv'); const r = await until(async () => { const x = await raw(); return x.systemSettings.some(s=>s.key==='dormDays' && Number(s.value)===30) && x; });
     const d = Object.fromEntries(r.systemSettings.map(x=>[x.key,Number(x.value)])); ok(d.dormDays===30 && d.comm===8 && d.vatRate===7, JSON.stringify(d));
     await go('#/'); await sleep(300); const m2 = D.buildModel(r, Date.now()); const nums = await page.locator('.hstat b').allInnerTexts(); ok(nums[1].replace(/,/g,'') === String(D.customerCounts(m2).current), `current ${nums[1]} vs ${D.customerCounts(m2).current}`);
     await go('#/settings/cycle'); await page.fill('[data-k="dormDays"]', '365'); await page.click('#sv'); await sleep(500);
