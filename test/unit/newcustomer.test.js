@@ -12,7 +12,7 @@ async function call(path, body, user = 'dev@local') {
   const r = await worker.fetch(new Request(`https://x.test${path}`, { method: body ? 'POST' : 'GET', body: body ? JSON.stringify(body) : undefined, headers: { 'x-dev-user': user } }), env);
   return r.json();
 }
-const ops = (...o) => call('/api/ops', { ops: o }).then(r => r.results);
+const ops = (...o) => call('/api/ops', { ops: o.map(x=>({...x,dataset:'preview-memory'})) }).then(r => r.results);
 async function raw() { const r = await call('/api/bootstrap'); const o = {}; for (const v of r.valueRanges) o[v.range.split('!')[0]] = rowsToObjects(v.values); return o; }
 const fresh = () => { _resetMemory(); resetAccessCache(); };
 
@@ -25,10 +25,10 @@ test('customer.create: temp code N-…, row + phone + activity "เพิ่ม�
   const r = await raw();
   assert.equal(r.customers.filter(c => c.id === a.customerId).length, 1);
   const c = r.customers.find(c => c.id === a.customerId);
-  assert.equal(c.name, 'ร้านใหม่ทดสอบ ลาดพร้าว'); assert.equal(c.gpsLat, '13.8'); assert.ok(c.mapLink.includes('13.8,100.6'));
+  assert.equal(c.name, 'ร้านใหม่ทดสอบ ลาดพร้าว'); assert.equal(c.gpsLat, '13.8'); assert.equal(c.gpsLng,'100.6');
   assert.equal(r.customer_phones.filter(p => p.customerId === a.customerId).length, 1);
-  assert.ok(r.activities.some(x => x.type === 'เพิ่มลูกค้า' && x.customerId === a.customerId));
-  const ch = await call('/api/tab/changes'); assert.ok(rowsToObjects(ch.valueRanges[0].values).some(x => x.id === a.customerId && x.action === 'เพิ่มลูกค้า'));
+  assert.ok(r.field_events.some(x => x.type === 'เพิ่มลูกค้า' && x.customerId === a.customerId));
+  const ch = await call('/api/tab/changes'); assert.ok(rowsToObjects(ch.valueRanges[0].values).some(x => x.entityId === a.customerId && x.action === 'เพิ่มลูกค้า'));
 });
 
 test('customer.create refuses duplicate name or phone unless the salesperson confirms (force)', async () => {
