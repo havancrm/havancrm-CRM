@@ -7,8 +7,10 @@
   "scripts": {
     "stamp": "node scripts/stamp.mjs",
     "test": "node --test \"test/unit/*.test.js\"",
+    "pretest:e2e": "npm run stamp",
     "test:e2e": "node test/e2e/run.mjs",
     "check": "npm run stamp && npm test && npm run test:e2e",
+    "predev": "npm run stamp",
     "dev": "wrangler dev --var DATA_MODE:memory --var AUTH_MODE:dev",
     "preview": "wrangler versions upload",
     "deploy": "wrangler deploy"

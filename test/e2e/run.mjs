@@ -1,5 +1,5 @@
 // End-to-end acceptance on a real Chromium with a phone viewport, against `wrangler dev` (workerd) in
-// memory-data mode. Never touches the real Google Sheet. Usage: node test/e2e/run.mjs  (BASE=http://... to reuse a server)
+// memory-data mode. Never touches the real Google Sheet. Usage: npm run test:e2e (BASE=http://... to reuse a server)
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -297,7 +297,7 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
     const opId = 'e2e-reschedule-' + Date.now();
     const result = await api('/api/ops', { method: 'POST', body: JSON.stringify({ ops: [{ opId, type: 'visit.log', payload: { customerId: CID, kind: 'appointment', plannedAt: apptDay, time: '09:00', note: 'e2e-reschedule' } }] }) });
     ok(result.body.results[0].status === 'ok', 'failed to create appointment fixture');
-    await page.evaluate(async () => { const d = await import('/js/data.js'); await d.refresh(); });
+    await page.evaluate(async () => { const d = await import('/js/data.js?v=' + encodeURIComponent(window.__crm.VERSION)); await d.refresh(); });
     await go(`#/c/${CID}?tab=visits`);
     const taskId = `T-${opId}`, changed = D.dayStr(D.dayNum(apptDay) + 1);
     const button = page.locator(`[data-edit-record="${taskId}"]`);
@@ -467,7 +467,7 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
     const days = page.locator('[data-k="dormDays"]');
     await days.fill('30');
     await days.blur();
-    await page.evaluate(async () => { const data = await import('/js/data.js'); await data.refresh({ quiet: true }); });
+    await page.evaluate(async () => { const data = await import('/js/data.js?v=' + encodeURIComponent(window.__crm.VERSION)); await data.refresh({ quiet: true }); });
     await sleep(250);
     ok(await days.inputValue() === '30', 'background refresh discarded unsaved settings');
     await page.click('#sv'); const r = await until(async () => { const x = await raw(); return x.systemSettings.some(s=>s.key==='dormDays' && Number(s.value)===30) && x; });
@@ -746,7 +746,7 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
       ok((await raw()).field_events.filter(row => row.note === message).length === 1, 'paused write was lost or duplicated');
       await go('#/settings/sync');
       // Resume the queue without requesting a manual full reconciliation.
-      await page.evaluate(async () => { const data = await import('/js/data.js'); data.resumeSync(); await data.flush(); });
+      await page.evaluate(async () => { const data = await import('/js/data.js?v=' + encodeURIComponent(window.__crm.VERSION)); data.resumeSync(); await data.flush(); });
       ok(await page.evaluate(() => window.__crm.S.queue.length === 0), 'confirmed queue entry did not retire');
       ok(reads.includes('field_events') && !reads.includes(null), 'save reloaded the whole sheet: ' + reads.join('|'));
       ok((await raw()).field_events.filter(row => row.note === message).length === 1, 'resume duplicated the saved note');
