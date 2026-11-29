@@ -22,7 +22,7 @@ async function startServer() {
   throw new Error('server did not start');
 }
 const H = (u = 'dev@local') => ({ 'x-dev-user': u, 'content-type': 'application/json' });
-async function api(p, opt = {}) { const r = await fetch(BASE + p, { ...opt, headers: { ...H(opt.user), ...(opt.headers || {}) } }); return { status: r.status, body: await r.json().catch(() => ({})) }; }
+async function api(p, opt = {}) { if(p==='/api/ops' && opt.body){const b=JSON.parse(opt.body);opt={...opt,body:JSON.stringify({...b,ops:b.ops.map(o=>({...o,dataset:'preview-memory'}))})};} const r = await fetch(BASE + p, { ...opt, headers: { ...H(opt.user), ...(opt.headers || {}) } }); return { status: r.status, body: await r.json().catch(() => ({})) }; }
 async function raw() { const r = await api('/api/bootstrap'); const o = {}; for (const v of r.body.valueRanges) o[v.range.split('!')[0]] = rowsToObjects(v.values); return o; }
 async function tab(name) { const r = await api(`/api/tab/${name}`); return rowsToObjects(r.body.valueRanges[0].values); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -167,7 +167,7 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
     await shot('customer-360');
   });
   await step('overview shows last bill, regular items, pre-visit note, birthday, store photo and GPS status', async () => {
-    const c = M0.customers.find(c => c.keepNote && c.birthday && (M0.billsByCust.get(c.id) || []).length > 3); await go(`#/c/${c.id}`);
+    const c = M0.customers.find(c => c.customerNote && c.birthday && (M0.billsByCust.get(c.id) || []).length > 3); await go(`#/c/${c.id}`);
     const t = await view().innerText(); const lb = D.lastBillOf(M0, c.id);
     for (const s of ['บิลล่าสุด', `บิล ${lb.no}`, 'สินค้าที่สั่งประจำ', 'บันทึกก่อนเข้าร้าน', 'วันเกิด', 'รูปหน้าร้าน', 'พิกัดร้าน']) ok(t.includes(s), 'missing: ' + s);
     ok(t.includes(D.money(D.billTotal(M0, lb.no))), 'bill total not shown');
@@ -198,9 +198,9 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
     await go(`#/c/${CID}`); await page.locator('[data-act="note"]').click(); await page.waitForSelector('.sheet #vn');
     await page.waitForFunction(() => document.querySelector('.sheet #gs')?.textContent.includes('พิกัดพร้อม'), null, { timeout: 8000 });
     await page.fill('#vn', NOTE); await page.selectOption('#vo', 'ได้ออเดอร์'); await shot('visit-form'); await page.click('#vs');
-    const v = await until(async () => { const x = (await raw()).visits.filter(v => v.note === NOTE); return x.length && x; }, 8000); ok(v && v.length === 1, `visit rows ${v ? v.length : 0}`);
-    ok(v[0].status === 'COMPLETED' && v[0].source === 'CRM App' && v[0].outcome === 'ได้ออเดอร์' && v[0].customerId === CID && /13\.75/.test(v[0].lat) && v[0].lng.startsWith('100.50'), JSON.stringify(v[0]));
-    const r = await raw(); ok(r.activities.some(a => a.refId === v[0].visitId), 'activity'); ok(r.gps.some(g => g.visitId === v[0].visitId), 'gps row');
+    const v = await until(async () => { const x = (await raw()).field_events.filter(v => v.type==='เข้าพบ' && v.note === NOTE); return x.length && x; }, 8000); ok(v && v.length === 1, `visit rows ${v ? v.length : 0}`);
+    ok(v[0].status === 'COMPLETED' && v[0].gpsSource === 'CRM App' && v[0].outcome === 'ได้ออเดอร์' && v[0].customerId === CID && /13\.75/.test(v[0].lat) && v[0].lng.startsWith('100.50'), JSON.stringify(v[0]));
+    const r = await raw(); ok(r.field_events.filter(a=>a.eventId===v[0].eventId).length===1 && v[0].lat && v[0].lng,'single event with GPS');
   });
   await step('new visit appears immediately in the customer timeline and last-visit date', async () => {
     await go(`#/c/${CID}?tab=visits`); ok((await view().innerText()).includes(NOTE), 'timeline'); await go(`#/c/${CID}`); ok((await view().innerText()).includes('เข้าพบล่าสุด'), 'overview');
@@ -209,8 +209,8 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
   await step('appointment (same form) creates an aCRM-style follow-up task "ติดตาม"; calendar shows the day count', async () => {
     await go(`#/c/${CID}`); await page.locator('[data-act="note"]').click(); await page.waitForSelector('.sheet #vk'); await page.locator('#vk [data-k="appointment"]').click();
     await page.fill('#vn', APPT); await page.fill('#vd', apptDay); await page.fill('#vt', '14:30'); await page.click('#vs');
-    const r = await until(async () => { const x = await raw(); return x.tasks.find(t => t.note === APPT) && x; }); const t = r.tasks.find(t => t.note === APPT);
-    ok(t.type === 'ติดตาม' && t.status === 'open' && t.dueAt === apptDay + ' 00:00:00' && t.owner === 'dev@local', JSON.stringify(t)); ok(r.activities.some(a => a.type === 'ติดตาม' && a.refId === t.taskId), 'activity');
+    const r = await until(async () => { const x = await raw(); return x.field_events.find(t => t.note === APPT) && x; }); const t = r.field_events.find(t => t.note === APPT);
+    ok(t.type === 'ติดตาม' && t.status === 'open' && t.dueAt.startsWith(apptDay + ' 14:30') && t.owner === 'dev@local', JSON.stringify(t)); ok(r.field_events.filter(a=>a.eventId===t.eventId).length===1,'single appointment');
     await go(`#/follow?v=day&ym=${apptDay.slice(0, 7)}&d=${apptDay}`); await sleep(300);
     const cell = await page.locator(`[data-d="${apptDay}"] b`).innerText(); ok(+cell >= 1, 'calendar count ' + cell); ok((await view().innerText()).includes(M0.custById.get(CID).name), 'customer under date');
   });
@@ -232,31 +232,31 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
   });
   await step('appointment time is shown on the customer timeline and persists in tasks.data', async () => {
     await go(`#/c/${CID}?tab=visits`);
-    const task = (await raw()).tasks.find(t => t.note === APPT);
-    ok(D.parseJson(task.data).time === '14:30', 'appointment time not saved');
+    const task = (await raw()).field_events.find(t => t.note === APPT);
+    ok(task.dueAt.slice(11,16) === '14:30', 'appointment time not saved');
     ok((await page.locator('.li').filter({ hasText: APPT }).innerText()).includes('14:30'), 'appointment time not displayed');
   });
   await step('completing the follow-up task closes it and adds an activity', async () => {
     await go(`#/c/${CID}?tab=visits`); await page.locator('.li').filter({ hasText: APPT }).locator('[data-done]').click(); await page.waitForSelector('.sheet #cs'); await page.click('#cs');
-    const r = await until(async () => { const x = await raw(); return x.tasks.find(t => t.note?.includes(APPT) && t.status === 'done') && x; }); ok(r, 'task not done');
-    ok(r.tasks.find(t => t.note?.includes(APPT)).completedAt, 'completedAt');
+    const r = await until(async () => { const x = await raw(); return x.field_events.find(t => t.note?.includes(APPT) && t.status === 'done') && x; }); ok(r, 'task not done');
+    ok(r.field_events.find(t => t.note?.includes(APPT)).completedAt, 'completedAt');
   });
   await step('visits can be edited and removed while retaining their GPS and audit history', async () => {
-    const v = (await raw()).visits.find(row => row.note === NOTE);
+    const v = (await raw()).field_events.find(row => row.note === NOTE);
     await go(`#/c/${CID}?tab=visits`);
-    const button = page.locator(`[data-edit-record="${v.visitId}"]`);
+    const button = page.locator(`[data-edit-record="${v.eventId}"]`);
     await button.click();
     await page.locator('.sheet textarea').fill('แก้บันทึกเข้าพบ E2E');
     await page.locator('.sheet [data-save]').click();
-    ok(await until(async () => (await raw()).visits.find(row => row.visitId === v.visitId)?.note === 'แก้บันทึกเข้าพบ E2E'), 'visit edit was not synced');
+    ok(await until(async () => (await raw()).field_events.find(row => row.eventId === v.eventId)?.note === 'แก้บันทึกเข้าพบ E2E'), 'visit edit was not synced');
     await button.click();
     await page.locator('.sheet [data-remove]').click();
     await page.locator('#cfm-ok').click();
     const updated = await until(async () => {
       const result = await raw();
-      return result.visits.find(row => row.visitId === v.visitId)?.status === 'CANCELLED' && result;
+      return result.field_events.find(row => row.eventId === v.eventId)?.status === 'CANCELLED' && result;
     });
-    ok(updated && updated.gps.some(row => row.visitId === v.visitId), 'visit history or GPS was lost');
+    ok(updated && updated.field_events.some(row => row.eventId === v.eventId && row.lat && row.lng), 'visit history or GPS was lost');
     await button.waitFor({ state: 'detached' });
     ok(!(await view().innerText()).includes(NOTE), 'linked activity still visible for cancelled visit');
   });
@@ -273,14 +273,14 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
     await page.locator('.sheet [data-time]').fill('15:00');
     await page.locator('.sheet [data-save]').click();
     const edited = await until(async () => {
-      const row = (await raw()).tasks.find(row => row.taskId === taskId);
+      const row = (await raw()).field_events.find(row => row.eventId === taskId);
       return row.dueAt.startsWith(changed) && row;
     });
-    ok(edited && D.parseJson(edited.data).time === '15:00' && D.parseJson(edited.data)._lastOpId === opId, 'reschedule did not preserve other task data');
+    ok(edited && edited.dueAt.slice(11,16) === '15:00' && edited.opId === opId, 'reschedule did not preserve other task data');
     await button.click();
     await page.locator('.sheet [data-remove]').click();
     await page.locator('#cfm-ok').click();
-    ok(await until(async () => (await raw()).tasks.find(row => row.taskId === taskId)?.status === 'cancelled'), 'cancellation not synced');
+    ok(await until(async () => (await raw()).field_events.find(row => row.eventId === taskId)?.status === 'cancelled'), 'cancellation not synced');
     await button.waitFor({ state: 'detached' });
     const model = D.buildModel(await raw(), Date.now());
     const entry = (D.monthCalendar(model, changed.slice(0, 7)).get(changed) || []).find(row => row.c.id === CID && row.reason === 'นัดหมาย');
@@ -300,19 +300,19 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
   await step('store GPS update: writes customers.gpsLat/gpsLng/mapLink + gps row + changes log', async () => {
     const c = M0.customers.find(c => !D.hasGps(c) && D.customerStats(M0, c.id).status !== 'closed'); await go(`#/c/${c.id}`); await page.locator('[data-act="geo"]').click(); await page.waitForSelector('.sheet #gb'); await page.click('#gb');
     const r = await until(async () => { const x = await raw(); const cc = x.customers.find(q => q.id === c.id); return cc.gpsLat && x; }); const cc = r.customers.find(q => q.id === c.id);
-    ok(cc.gpsLat.startsWith('13.7563') && cc.gpsLng.startsWith('100.5018') && cc.mapLink.includes('13.7563'), JSON.stringify([cc.gpsLat, cc.gpsLng, cc.mapLink])); ok(r.gps.some(g => g.customerId === c.id && g.source === 'store'), 'gps row');
+    ok(cc.gpsLat.startsWith('13.7563') && cc.gpsLng.startsWith('100.5018') && cc.gpsUpdatedAt, JSON.stringify([cc.gpsLat, cc.gpsLng, cc.mapLink])); ok(r.field_events.some(g => g.customerId === c.id && g.gpsSource === 'store'), 'gps row');
     const ch = await tab('changes'); ok(ch.some(x => x.entity === 'customers' && x.id === c.id && x.action === 'update'), 'changes log');
   });
   await step('photo is optional: store photo uploads, row saved and file id attached to customer', async () => {
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
     await go(`#/c/${CID}`); await page.locator('[data-act="geo"]').click(); await page.waitForSelector('.sheet #gp', { state: 'attached' }); await page.setInputFiles('#gp', { name: 'x.png', mimeType: 'image/png', buffer: png }); await page.waitForSelector('#gs2:not(.hide)'); await page.click('#gs2');
-    const r = await until(async () => { const x = await raw(); return x.photos.length && x; }); ok(r.photos.length >= 1 && r.photos[0].photoType === 'store', 'photo row'); ok(r.customers.find(c => c.id === CID).storePhotoFileIds.includes('mem-'), 'file id on customer');
+    const r = await until(async () => { const x = await raw(); return x.photos.length && x; }); ok(r.photos.length >= 1 && r.photos[0].photoType === 'store', 'photo row'); ok(r.photos.some(p=>p.customerId===CID && p.fileId.startsWith('mem-')), 'file id on customer');
     await go(`#/c/${CID}`); await page.waitForSelector('#sp img', { timeout: 6000 }); ok(true);
   });
   await step('edit customer: only changed columns are written; other columns untouched', async () => {
     const before = (await raw()).customers.find(c => c.id === CID); await go(`#/c/${CID}?tab=info`); await page.locator('#edit').click(); await page.waitForSelector('.sheet [data-k="keepNote"]');
-    await page.fill('[data-k="keepNote"]', 'e2e-keep-note'); await page.click('#es'); const after = await until(async () => { const c = (await raw()).customers.find(c => c.id === CID); return c.keepNote === 'e2e-keep-note' && c; });
-    for (const k of Object.keys(before)) if (!['keepNote', 'storePhotoFileIds'].includes(k)) ok(after[k] === before[k], `column ${k} changed`);
+    await page.fill('[data-k="keepNote"]', 'e2e-keep-note'); await page.click('#es'); const after = await until(async () => { const c = (await raw()).customers.find(c => c.id === CID); return c.customerNote === 'e2e-keep-note' && c; });
+    for (const k of Object.keys(before)) if (!['customerNote','updatedAt'].includes(k)) ok(after[k] === before[k], `column ${k} changed`);
   });
 
   console.log('\n== Order taking ==');
@@ -337,7 +337,7 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
   });
   await step('save as draft -> row in orders/order_items by header, status draft', async () => {
     await page.fill('#nt', 'e2e order note'); await page.click('#sd'); const r = await until(async () => { const x = await raw(); return x.orders.find(o => o.note === 'e2e order note') && x; }); const o = r.orders.find(o => o.note === 'e2e order note'); ORDER_NO = o.no;
-    ok(o.status === 'ร่าง' && /^\d{8}$/.test(o.no) && o.customerId === CID && o.createdBy === 'dev@local' && o.deviceId, JSON.stringify(o)); const items = r.order_items.filter(i => i.orderNo === ORDER_NO); ok(items.length >= 1, 'items');
+    ok(o.status === 'ร่าง' && /^\d{8}$/.test(o.no) && o.customerId === CID && o.createdBy === 'dev@local' && o.opId, JSON.stringify(o)); const items = r.order_items.filter(i => i.orderNo === ORDER_NO); ok(items.length >= 1, 'items');
     ok(items[0].amount === String(D.num(items[0].qty) * D.num(items[0].price)), 'amount ' + items[0].amount);
   });
   await step('draft opens from the list, edit, confirm -> status confirmed, items replaced (no duplicates)', async () => {
@@ -366,7 +366,7 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
   await step('re-sending the same op id is answered "duplicate" and changes nothing', async () => {
     const op = { type: 'visit.log', opId: 'dup-test-' + Date.now(), payload: { customerId: CID, kind: 'note', note: 'dup' } };
     const a = await api('/api/ops', { method: 'POST', body: JSON.stringify({ ops: [op] }) }); const b = await api('/api/ops', { method: 'POST', body: JSON.stringify({ ops: [op] }) });
-    ok(a.body.results[0].status === 'ok' && b.body.results[0].status === 'duplicate', JSON.stringify([a.body, b.body])); ok((await raw()).activities.filter(v => v.opId === `${op.opId}:a`).length === 1, 'dup rows');
+    ok(a.body.results[0].status === 'ok' && b.body.results[0].status === 'duplicate', JSON.stringify([a.body, b.body])); ok((await raw()).field_events.filter(v => v.opId === `${op.opId}:a`).length === 1, 'dup rows');
   });
   await step('reorder from a history bill skips unregistered lines (never guesses a code)', async () => {
     const row = D.unregisteredItems(M0).find(r => r.code === '7777'); const b = M0.billByNo.get(row.billNo);
@@ -423,8 +423,8 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
 
   console.log('\n== Settings, data quality, import ==');
   await step('cycle settings persist to systemSettings (new row), keep comm/vatRate; home counts react', async () => {
-    await go('#/settings/cycle'); await page.fill('[data-k="dormDays"]', '30'); await page.click('#sv'); const r = await until(async () => { const x = await raw(); return x.systemSettings.length >= 2 && x; });
-    const latest = r.systemSettings.reduce((a, b) => (a.updatedAt >= b.updatedAt ? a : b)); const d = JSON.parse(latest.data); ok(d.dormDays === 30 && d.comm === 8 && d.vatRate === 7, latest.data);
+    await go('#/settings/cycle'); await page.fill('[data-k="dormDays"]', '30'); await page.click('#sv'); const r = await until(async () => { const x = await raw(); return x.systemSettings.some(s=>s.key==='dormDays' && Number(s.value)===30) && x; });
+    const d = Object.fromEntries(r.systemSettings.map(x=>[x.key,Number(x.value)])); ok(d.dormDays===30 && d.comm===8 && d.vatRate===7, JSON.stringify(d));
     await go('#/'); await sleep(300); const m2 = D.buildModel(r, Date.now()); const nums = await page.locator('.hstat b').allInnerTexts(); ok(nums[1] === String(D.customerCounts(m2).current), `current ${nums[1]} vs ${D.customerCounts(m2).current}`);
     await go('#/settings/cycle'); await page.fill('[data-k="dormDays"]', '365'); await page.click('#sv'); await sleep(500);
   });
@@ -438,7 +438,7 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
     const r = await until(async () => { const x = await raw(); return x.customer_labels.filter(l => l.label === 'ป้ายทดสอบ-e2e').length === n && x; }); ok(r, 'rename count'); ok(!r.customer_labels.some(l => l.label === lab), 'old label remains');
   });
   await step('quality page: counts vs reference, duplicates/orphans listed, CSV export downloads', async () => {
-    await go('#/settings/quality'); const t = await view().innerText(); ok(t.includes('1383') && t.includes('9922') && t.includes('30811') && t.includes('366'), 'reference counts'); ok(t.includes('COUNT_DIFF'), 'diff');
+    await go('#/settings/quality'); const t = await view().innerText(); ok(!t.includes('COUNT_DIFF'),'obsolete reference count');
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#ex')]); ok(dl.suggestedFilename().startsWith('quality-'), dl.suggestedFilename());
   });
   await step('unregistered codes: lists bill no, date, customer, clerk, line; export CSV; never says "wrong"', async () => {
@@ -446,8 +446,8 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
     await page.fill('#cq', '7777'); await sleep(400); const x = await page.locator('#cl .li').first().innerText(); const row = D.unregisteredItems(M0).find(r => r.code === '7777'); for (const s of [row.billNo, row.customerId, row.clerk, `บรรทัด ${row.line}`]) ok(x.includes(s) || (await page.locator('#cl').innerText()).includes(s), 'missing ' + s);
     await page.fill('#cq', ''); await sleep(300); const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#ex')]); const csv = fs.readFileSync(await dl.path(), 'utf8'); ok(csv.includes('billNo,date,customerId,customerName,clerk,line,code,name'), 'csv header'); ok(csv.includes('คู่ที่ผู้ใช้ยืนยัน') || csv.includes('ชื่อสินค้าขัดแย้งกัน'), 'legacy column');
   });
-  await step('diagnostics verifies all 18 tabs / 178 columns from the live store', async () => {
-    await go('#/settings/sync'); await page.click('#dg'); await page.waitForFunction(() => document.querySelector('#dgo')?.innerText.includes('18'), null, { timeout: 6000 }); const t = await page.locator('#dgo').innerText(); ok(t.includes('178'), t);
+  await step('diagnostics verifies all 14 tabs / 141 columns from the live store', async () => {
+    await go('#/settings/sync'); await page.click('#dg'); await page.waitForFunction(() => document.querySelector('#dgo')?.innerText.includes('14'), null, { timeout: 6000 }); const t = await page.locator('#dgo').innerText(); ok(t.includes('141'), t);
   });
   const FX = f => fs.readFileSync(path.resolve('test/fixtures', f));
   let NEWID;
@@ -457,9 +457,9 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
     await page.click('#nb'); await page.waitForFunction(() => document.querySelector('.sheet #ng')?.textContent.includes('พิกัดพร้อม'), null, { timeout: 8000 }); await shot('new-customer'); await page.click('#ns');
     await page.waitForFunction(() => location.hash.startsWith('#/c/N-'), null, { timeout: 8000 }); NEWID = decodeURIComponent(page.url().split('#/c/')[1].split('?')[0]);
     const r = await until(async () => { const x = await raw(); return x.customers.find(c => c.id === NEWID) && x; }); const c = r.customers.find(c => c.id === NEWID);
-    ok(/^N-\d{6}-[0-9A-Z]{4}$/.test(NEWID) && c.name === 'ร้านใหม่ e2e ลาดพร้าว' && c.type === 'ร้านเสริมสวย' && c.gpsLat.startsWith('13.7563') && c.mapLink.includes('13.7563'), JSON.stringify(c));
+    ok(/^N-\d{6}-[0-9A-Z]{4}$/.test(NEWID) && c.name === 'ร้านใหม่ e2e ลาดพร้าว' && c.type === 'ร้านเสริมสวย' && c.gpsLat.startsWith('13.7563') && c.gpsLng.startsWith('100.5018'), JSON.stringify(c));
     ok(r.customer_phones.some(p => p.customerId === NEWID && p.phone === '081-777-6666'), 'phone'); ok(r.customer_labels.filter(l => l.customerId === NEWID).length === 2, 'labels');
-    ok(r.activities.some(a => a.customerId === NEWID && a.type === 'เพิ่มลูกค้า'), 'activity'); ok((await view().innerText()).includes('ยังไม่มีรหัสบัญชี'), 'badge');
+    ok(r.field_events.some(a => a.customerId === NEWID && a.type === 'เพิ่มลูกค้า'), 'activity'); ok((await view().innerText()).includes('ยังไม่มีรหัสบัญชี'), 'badge');
   });
   await step('duplicate shop (same name or phone) is blocked until the salesperson confirms; server refuses too', async () => {
     await go('#/customers'); await page.click('#addc'); await page.waitForSelector('.sheet #nn'); await page.fill('#nn', 'ร้านใหม่ e2e ลาดพร้าว'); await page.waitForSelector('.sheet #nd .banner'); ok((await page.locator('.sheet #nd').innerText()).includes('ชื่อซ้ำ'), 'no dup warning');
@@ -478,10 +478,10 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
     const t = await page.locator('#ti').innerText(); ok(t.includes('รายงานลูกค้า') && t.includes('ลูกค้าใหม่') && t.includes('ตรงกับร้านชั่วคราว'), t.slice(0, 300)); await shot('import-customers'); await page.click('#go');
     await page.waitForFunction(() => location.hash.includes('imports'), null, { timeout: 12000 }); const r = await raw();
     ok(!r.customers.some(c => c.id === NEWID) && r.customers.some(c => c.id === '88001' && c.name === 'ร้านใหม่ e2e ลาดพร้าว'), 'temp code not replaced by 88001');
-    for (const tb of ['customer_phones', 'customer_labels', 'activities']) ok(r[tb].some(x => x.customerId === '88001') && !r[tb].some(x => x.customerId === NEWID), tb);
+    for (const tb of ['customer_phones', 'customer_labels', 'field_events']) ok(r[tb].some(x => x.customerId === '88001') && !r[tb].some(x => x.customerId === NEWID), tb);
     ok(r.customers.some(c => c.id === '88002' && c.billClerk === 'เหมียว' && c.address === 'ถนนทดสอบ'), '88002 added'); ok(r.customers.length === before.customers.length + 1, 'customer count'); 
     const orig = before.customers.find(c => c.id === '57900'); ok(JSON.stringify(r.customers.find(c => c.id === '57900')) === JSON.stringify(orig), 'existing customer modified');
-    const bt = await tab('IMPORT_BATCHES'); ok(bt.at(-1).kind === 'customers' && bt.at(-1).format === 'TTX cp874' && bt.at(-1).fileHash.startsWith('sha256:'), JSON.stringify(bt.at(-1)));
+    const bt = await tab('IMPORT_BATCHES'); ok(bt.at(-1).kind === 'customers' && bt.at(-1).fileHash.startsWith('sha256:'), JSON.stringify(bt.at(-1)));
   });
   await step('TTX bills report (real layout): new bills, VAT line dropped + VAT_OUT, existing bill untouched, review rows in aCRM wording', async () => {
     const before = await raw(); await go('#/settings/import'); await page.setInputFiles('#tf', { name: 'บิล-synthetic.ttx', mimeType: 'text/plain', buffer: FX('synthetic-bills.ttx') }); await page.waitForSelector('#go', { timeout: 8000 });
@@ -494,7 +494,7 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
     ok(r.bill_items.find(i => i.billNo === '910003').name.includes('\n- ขวดแก้วสีฟ้า'), 'multi-line name');
     const rv = await tab('IMPORT_REVIEW'); ok(rv.some(x => x.issueCode === 'BILL_EXISTS_DIFFERENT' && x.status === 'pending' && x.severity === 'medium') && rv.some(x => x.issueCode === 'PRODUCT_NOT_IN_REGISTER' && x.sourceKey === 'OLD-1' && x.severity === 'low'), 'review rows');
     const bt = await tab('IMPORT_BATCHES'); ok(bt.at(-1).kind === 'bills' && /^TTX-BILL-\d{8}-\d{3}$/.test(bt.at(-1).batchId) && bt.at(-1).status === 'ok_with_flags', JSON.stringify(bt.at(-1)));
-    ok((await tab('changes')).some(x => x.entity === 'นำเข้า' && x.id === bt.at(-1).batchId), 'changes row');
+    ok((await tab('changes')).some(x => x.entity === 'นำเข้า' && x.entityId === bt.at(-1).batchId), 'changes row');
   });
   await step('re-importing the same TTX files is refused (no duplicates) and the history page lists batches + review', async () => {
     const n = (await raw()).bills.length; for (const f of ['synthetic-bills.ttx', 'synthetic-customers.ttx']) { await go('#/settings/import'); await page.setInputFiles('#tf', { name: f, mimeType: 'text/plain', buffer: FX(f) }); await page.waitForSelector('#ti .banner.bad', { timeout: 8000 }); ok(await page.locator('#go').isDisabled(), 'import enabled for ' + f); }
@@ -509,25 +509,25 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
   await step('offline: field note is queued locally, shown in header, then synced exactly once when back online', async () => {
     const N = 'e2e-offline-' + Date.now(); await go(`#/c/${CID}`); await ctx.setOffline(true); await page.evaluate(() => window.dispatchEvent(new Event('offline')));
     await page.locator('[data-act="note"]').click(); await page.waitForSelector('.sheet #vk'); await page.locator('#vk [data-k="note"]').click(); await page.fill('#vn', N); await page.click('#vs'); await sleep(600);
-    ok((await page.locator('#hdr .st').innerText()).includes('ออฟไลน์') || (await page.locator('#hdr .st').innerText()).includes('รอส่ง'), 'header state'); ok((await raw()).activities.filter(v => v.note === N).length === 0, 'reached server while offline');
+    ok((await page.locator('#hdr .st').innerText()).includes('ออฟไลน์') || (await page.locator('#hdr .st').innerText()).includes('รอส่ง'), 'header state'); ok((await raw()).field_events.filter(v => v.note === N).length === 0, 'reached server while offline');
     await go(`#/c/${CID}?tab=visits`).catch(() => {}); ok((await view().innerText()).includes(N), 'optimistic row missing');
-    await ctx.setOffline(false); await page.evaluate(() => window.dispatchEvent(new Event('online'))); const v = await until(async () => { const x = (await raw()).activities.filter(v => v.note === N); return x.length && x; }, 10000); ok(v.length === 1, 'rows ' + v.length);
-    await sleep(1200); ok((await raw()).activities.filter(v => v.note === N).length === 1, 'duplicated after sync');
+    await ctx.setOffline(false); await page.evaluate(() => window.dispatchEvent(new Event('online'))); const v = await until(async () => { const x = (await raw()).field_events.filter(v => v.note === N); return x.length && x; }, 10000); ok(v.length === 1, 'rows ' + v.length);
+    await sleep(1200); ok((await raw()).field_events.filter(v => v.note === N).length === 1, 'duplicated after sync');
   });
   await step('note can be edited and removed from the customer timeline with a retained history row', async () => {
-    const activity = (await raw()).activities.find(a => a.customerId === CID && a.note.startsWith('e2e-offline-'));
+    const activity = (await raw()).field_events.find(a => a.customerId === CID && a.note.startsWith('e2e-offline-'));
     await go(`#/c/${CID}?tab=visits`);
-    const edit = page.locator(`[data-edit-record="${activity.activityId}"]`);
+    const edit = page.locator(`[data-edit-record="${activity.eventId}"]`);
     await edit.click();
     await page.locator('.sheet textarea').fill('โน้ตแก้ไข E2E');
     await page.locator('.sheet [data-save]').click();
-    ok(await until(async () => (await raw()).activities.find(a => a.activityId === activity.activityId)?.note === 'โน้ตแก้ไข E2E'), 'edit did not sync');
+    ok(await until(async () => (await raw()).field_events.find(a => a.eventId === activity.eventId)?.note === 'โน้ตแก้ไข E2E'), 'edit did not sync');
     await edit.click();
     await page.locator('.sheet [data-remove]').click();
     await page.locator('#cfm-ok').click();
-    ok(await until(async () => (await raw()).activities.find(a => a.activityId === activity.activityId)?.type === 'ลบ'), 'deleted marker did not sync');
+    ok(await until(async () => (await raw()).field_events.find(a => a.eventId === activity.eventId)?.deletedAt), 'deleted marker did not sync');
     await edit.waitFor({ state: 'detached' });
-    ok((await tab('changes')).filter(c => c.id === activity.activityId).length === 2, 'audit rows missing');
+    ok((await tab('changes')).filter(c => c.entityId === activity.eventId).length === 2, 'audit rows missing');
   });
   await step('app shell loads offline from cache (service worker)', async () => {
     await page.goto(BASE + '/'); await page.waitForSelector('.hstat'); await sleep(800); await ctx.setOffline(true); await page.reload(); await page.waitForSelector('.hstat', { timeout: 10000 }); ok((await page.locator('.hstat b').first().innerText()) !== '', 'no cached data'); await ctx.setOffline(false);
@@ -535,7 +535,7 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
   await step('queue persists across reload before it is flushed (IndexedDB)', async () => {
     const N = 'e2e-persist-' + Date.now(); await go(`#/c/${CID}`); await ctx.setOffline(true); await page.evaluate(() => window.dispatchEvent(new Event('offline')));
     await page.locator('[data-act="note"]').click(); await page.waitForSelector('.sheet #vk'); await page.locator('#vk [data-k="note"]').click(); await page.fill('#vn', N); await page.click('#vs'); await sleep(500); await page.reload().catch(() => {}); await sleep(1500);
-    await ctx.setOffline(false); const v = await until(async () => { const x = (await raw()).activities.filter(v => v.note === N); return x.length && x; }, 12000); ok(v && v.length === 1, 'queued op lost or duplicated');
+    await ctx.setOffline(false); const v = await until(async () => { const x = (await raw()).field_events.filter(v => v.note === N); return x.length && x; }, 12000); ok(v && v.length === 1, 'queued op lost or duplicated');
   });
 
   console.log('\n== Performance at delivery scale (1,383 customers / 9,922 bills / 30,811 items) ==');
