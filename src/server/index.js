@@ -30,7 +30,7 @@ export default {
     try {
       const store = getStore(env);
       if (url.pathname === '/api/health') {
-        return json({ ok: true, version: VERSION, mode: store.mode, dataset: store.mode === 'sheets' ? store.id : 'preview-memory', authMode: env.AUTH_MODE || 'google', googleClientId: env.AUTH_MODE === 'dev' ? '' : env.GOOGLE_CLIENT_ID || '' });
+        return json({ ok: true, version: VERSION, mode: store.mode, dataMode: env.DATA_MODE || 'sheets', dataset: store.mode === 'sheets' ? store.id : 'preview-memory', authMode: env.AUTH_MODE || 'google', googleClientId: env.AUTH_MODE === 'dev' ? '' : env.GOOGLE_CLIENT_ID || '' });
       }
       const me = await authenticate(req, env, store);
       const ctx = { now: Date.now(), user: me.email, isAdmin: me.isAdmin, deviceId: req.headers.get('x-device-id') || '' };

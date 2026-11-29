@@ -222,7 +222,10 @@ export class AppsScriptStore {
   async headers(tab){if(!this._headers.has(tab)){const h=await this.request('headers',{tab});const c=checkHeaders(tab,h);if(!c.ok)throw new SchemaError('แท็บ '+tab+' ขาดคอลัมน์: '+c.missing.join(', '));this._headers.set(tab,h);}return this._headers.get(tab);}
   async matrix(tab){const m=await this.request('matrix',{tab});const c=checkHeaders(tab,m[0]||[]);if(!c.ok)throw new SchemaError('Invalid headers: '+tab);return m;}
   async table(tab){return rowsToObjects(await this.matrix(tab));}
-  async batchGet(tabs){return this.request('batch',{tabs});}
+  async batchGet(tabs) {
+    const batch = await this.request('batch', { tabs });
+    return { ...batch, spreadsheetId: this.id };
+  }
   async batchGetRaw(tabs){return new Response(JSON.stringify(await this.batchGet(tabs)),{headers:{'content-type':'application/json'}});}
   async headerRows(tabs){return this.request('headerRows',{tabs});}
   async column(tab,header){return this.request('column',{tab,header});}

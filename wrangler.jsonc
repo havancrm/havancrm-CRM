@@ -14,7 +14,7 @@
   },
   "vars": {
     "SPREADSHEET_ID": "1EjkqW723p86HmZA9drFreGJ7OknsZECXJW2Ma4PMtok",
-    "DATA_MODE": "sheets",
+    "DATA_MODE": "apps-script",
     "AUTH_MODE": "access",
     "CF_ACCESS_ISSUER": "https://orange-sunset-4d29.cloudflareaccess.com",
     "CF_ACCESS_AUD": "0dedb08bf9bb74c736ebec683751d43cd6d20c77f8e6ceb011c01c747920830d"
