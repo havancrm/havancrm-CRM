@@ -37,7 +37,7 @@ export default function home({ m, query = {} }) {
     </div>
     <a class="lk t" href="#/new" style="justify-content:center">รายงานลูกค้าใหม่ (ซื้อครั้งแรก/เพิ่มทะเบียน) ›</a>`;
   return {
-    html, title: 'HAVAN CRM',
+    html, title: 'CRM',
     after(root) {
       root.querySelector('#pinlabels').onclick=()=>{
         const chosen=new Set(shortcuts.map(([l])=>l));
