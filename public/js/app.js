@@ -18,7 +18,7 @@ reg(/^\/sales$/, 'sales', { nav: 'home', title: 'รายงานยอดข�
 reg(/^\/new$/, 'newcustomers', { nav: 'home', title: 'ลูกค้าใหม่' });
 reg(/^\/map$/, 'map', { nav: 'home', title: 'แผนที่' });
 
-const NAV = [['home', '#/', 'home', 'หน้าหลัก'], ['customers', '#/customers', 'users', 'ลูกค้า'], ['visits', '#/visits', 'pin', 'เข้าพบ', 'fab'], ['orders', '#/orders', 'cart', 'ออเดอร์'], ['settings', '#/settings', 'gear', 'ตั้งค่า']];
+const NAV = [['home', '#/', 'home', 'หน้าหลัก'], ['customers', '#/customers', 'users', 'ลูกค้า'], ['visits', '#/visits', 'pin', 'เข้าพบ'], ['orders', '#/orders', 'receipt', 'ออเดอร์'], ['settings', '#/settings', 'gear', 'ตั้งค่า']];
 const $ = s => document.querySelector(s);
 const pageCache = {};
 const scrollMem = new Map();
@@ -58,7 +58,7 @@ function paintHeader(title, top) {
   const state = S.paused ? 'พักซิงก์' : S.syncing || S.sending ? 'กำลังซิงก์…' : !S.online ? 'ออฟไลน์' : failed ? `ค้าง ${failed}` : pend ? `รอส่ง ${pend}` : (S.lastSync ? `ซิงก์ ${new Date(S.lastSync).toTimeString().slice(0, 5)}` : 'ยังไม่ได้ซิงก์');
   const cls = !S.online ? 'x' : failed ? 'err' : pend ? 'w' : '';
   const d = new Date(), be = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear() + 543}`;
-  $('#hdr').innerHTML = `<div class="rw"><div class="brand"><span id="ttl">CRM</span></div>${!S.paused && (S.syncing || S.sending) ? '<button class="hbtn" data-cancel-sync aria-label="ยกเลิกซิงก์" title="ยกเลิกซิงก์">×</button>' : ''}<button class="hbtn" data-go="#/settings/sync" aria-label="อัปเดต/ซิงก์">${icon('refresh')}${failed ? `<em class="bdg">${failed}</em>` : ''}</button></div><button class="st" data-go="#/settings/sync" aria-label="สถานะซิงก์">${be} · <span class="dot ${cls}"></span> ${state}</button>`;
+  $('#hdr').innerHTML = `<div class="rw"><div class="brand"><span id="ttl">CRM</span></div>${!S.paused && (S.syncing || S.sending) ? '<button class="hbtn" data-cancel-sync aria-label="ยกเลิกซิงก์" title="ยกเลิกซิงก์">×</button>' : ''}<button class="hbtn" data-go="#/settings/sync" aria-label="อัปเดต/ซิงก์">${icon('cloud')}${failed ? `<em class="bdg">${failed}</em>` : ''}</button></div><button class="st" data-go="#/settings/sync" aria-label="สถานะซิงก์">${be} · <span class="dot ${cls}"></span> ${state}</button>`;
 }
 export const setTitle = t => { document.title = `${t} · CRM`; };
 
@@ -189,7 +189,16 @@ async function start() {
   paintShell(null);
   try { await init(); } catch (e) { $('#view').innerHTML = `<div class="banner bad">ติดต่อเซิร์ฟเวอร์ไม่ได้: ${esc(e.message)}</div>`; return; }
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('/sw.js').then(reg => reg.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(async reg=>{
+      const apply=()=>{if(!reg.waiting)return;if(document.querySelector('.scrim')||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'')||S.sending||S.syncing)return;reg.waiting.postMessage({type:'ACTIVATE_UPDATE'});};
+      const check=()=>{apply();reg.update().catch(()=>{});};
+      reg.addEventListener('updatefound',()=>{reg.installing?.addEventListener('statechange',()=>{if(reg.installing?.state==='installed'||reg.waiting)apply();});});
+      let reloading=false;const controlled=!!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange',()=>{if(controlled&&!reloading){reloading=true;location.reload();}});
+      document.addEventListener('visibilitychange',()=>{if(!document.hidden)check();});
+      document.addEventListener('sheetclose',apply);document.addEventListener('focusout',()=>setTimeout(apply,300));
+      setInterval(apply,5000);check();
+    }).catch(()=>{});
   }
   await start();
 })();
