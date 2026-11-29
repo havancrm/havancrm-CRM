@@ -36,6 +36,23 @@ export default {
 
       if (url.pathname === '/api/me') return json({ email: me.email, role: me.role, isAdmin: me.isAdmin });
 
+      if (url.pathname === '/api/access' && req.method === 'POST') {
+        if (!me.isAdmin) return json({ error: 'ต้องเป็นผู้ดูแลระบบ' }, 403);
+        const body = await req.json().catch(() => null);
+        const email = String(body?.email || '').trim().toLowerCase();
+        const role = String(body?.role || '');
+        const active = body?.active;
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !['admin','sales'].includes(role) || typeof active !== 'boolean') return json({ error: 'ข้อมูลสิทธิ์ไม่ถูกต้อง' }, 400);
+        if (email === me.email && (!active || role !== 'admin')) return json({ error: 'ไม่สามารถลดสิทธิ์หรือปิดบัญชีตัวเอง' }, 400);
+        const rows = await store.table('ACCESS');
+        const matches = rows.map((r,i) => String(r.email || '').trim().toLowerCase() === email ? i+2 : 0).filter(Boolean);
+        if (matches.length > 1) return json({ error: 'พบอีเมลซ้ำใน ACCESS กรุณาตรวจฐานข้อมูล' }, 409);
+        if (matches.length) await store.updateRow('ACCESS', matches[0], { email, active: active ? 'TRUE' : 'FALSE', role });
+        else await store.appendRows('ACCESS', [{ email, active: active ? 'TRUE' : 'FALSE', role }]);
+        await loadAccess(store, true);
+        return json({ ok: true, email, active, role });
+      }
+
       if (url.pathname === '/api/bootstrap' && req.method === 'GET') {
         if (store.mode === 'sheets') {
           const r = await store.batchGetRaw(CORE_TABS);
