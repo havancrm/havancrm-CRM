@@ -360,7 +360,14 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
       const r = await raw();
       return r.orders.find(o => o.no === ORDER_NO)?.status === 'ส่งแล้ว' && r;
     });
-    ok(after, 'delivery status not saved');
+    if (!after) {
+      const details = await page.evaluate(() => ({
+        toast: document.querySelector('.toast')?.textContent,
+        queue: window.__crm.S.queue.map(({type, error, confirmed}) => ({type, error, confirmed})),
+        sending: window.__crm.S.sending,
+      }));
+      throw new Error('delivery status not saved: ' + JSON.stringify(details));
+    }
     ok(JSON.stringify(after.order_items.filter(item => item.orderNo === ORDER_NO)) === JSON.stringify(before), 'order lines changed');
   });
   await step('re-sending the same op id is answered "duplicate" and changes nothing', async () => {
@@ -599,6 +606,73 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
     await page.locator('#labelcusts [data-cid="'+CID+'"]').click();await page.click('#savelabel');
     ok(await until(async()=> (await raw()).customer_labels.some(x=>x.customerId===CID&&x.label===label)),'new label not saved');
   });
+  await step('cold Apps Script startup shows accurate counts while sales wait for the remaining tabs', async () => {
+    const isolated = await browser.newContext({ serviceWorkers: 'block' });
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    try {
+      const tab = await isolated.newPage();
+      await tab.route('**/api/health', async route => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...await response.json(), dataMode: 'apps-script' } });
+      });
+      await tab.route('**/api/bootstrap?*', async route => {
+        if (new URL(route.request().url()).searchParams.get('tabs') === 'bills,bill_items') await gate;
+        await route.continue().catch(() => {});
+      });
+      await tab.goto(BASE + '/');
+      await tab.waitForSelector('.hstat');
+      const count = (await raw()).customers.length;
+      ok(Number(await tab.locator('.hstat b').first().innerText()) === count, 'wrong partial customer count');
+      ok(await tab.getByRole('status').getByText('กำลังโหลดรายการบิลสำหรับยอดขาย…').count(), 'missing sales loading state');
+      ok(await tab.getByRole('link', { name: /ยอดขายเดือนนี้/ }).count() === 0, 'displayed sales before bill details');
+      release();
+      await tab.getByRole('link', { name: /ยอดขายเดือนนี้/ }).waitFor();
+    } finally { release(); await isolated.close(); }
+  });
+
+  await step('cancel after sending preserves the queued operation and resumes with a scoped read', async () => {
+    const message = 'e2e pause sync ' + Date.now();
+    let completePost, notifyPost;
+    const submitted = new Promise(resolve => { notifyPost = resolve; });
+    const gate = new Promise(resolve => { completePost = resolve; });
+    const reads = [];
+    const capture = request => {
+      const url = new URL(request.url());
+      if (url.pathname === '/api/bootstrap') reads.push(url.searchParams.get('tabs'));
+    };
+    const routeOp = async route => {
+      notifyPost();
+      await gate;
+      await route.continue().catch(() => {});
+    };
+    await go('#/c/' + CID);
+    await page.route('**/api/ops', routeOp);
+    page.on('request', capture);
+    try {
+      await page.locator('[data-act="note"]').click();
+      await page.locator('#vk [data-k="note"]').click();
+      await page.fill('#vn', message);
+      await page.click('#vs');
+      await submitted;
+      await page.locator('[data-cancel-sync]').click();
+      await page.waitForFunction(() => window.__crm.S.paused && window.__crm.S.queue.length === 1);
+      completePost();
+      await page.waitForFunction(() => !window.__crm.S.sending && window.__crm.S.queue.some(op => op.confirmed));
+      ok((await raw()).field_events.filter(row => row.note === message).length === 1, 'paused write was lost or duplicated');
+      await go('#/settings/sync');
+      // Resume the queue without requesting a manual full reconciliation.
+      await page.evaluate(async () => { const data = await import('/js/data.js'); data.resumeSync(); await data.flush(); });
+      ok(await page.evaluate(() => window.__crm.S.queue.length === 0), 'confirmed queue entry did not retire');
+      ok(reads.includes('field_events') && !reads.includes(null), 'save reloaded the whole sheet: ' + reads.join('|'));
+      ok((await raw()).field_events.filter(row => row.note === message).length === 1, 'resume duplicated the saved note');
+    } finally {
+      completePost();
+      page.off('request', capture);
+      await page.unroute('**/api/ops', routeOp);
+    }
+  });
+
   console.log('\n== Performance at delivery scale (1,383 customers / 9,922 bills / 30,811 items) ==');
   await step('domain computations at full scale stay fast', async () => {
     const { buildFixtures } = await import('../../src/server/fixtures.js'); const big = buildFixtures({ now: NOW, customers: 1383, billsPerCustomer: 7, seed: 3 });

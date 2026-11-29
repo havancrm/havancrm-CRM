@@ -1,5 +1,5 @@
 import { VERSION } from './version.js';
-import { S, init, whoami, setToken, loadFromCache, refresh, flush, subscribe, loadGoogleScript, ApiError, pendingCount, logout } from './data.js';
+import { S, init, whoami, setToken, loadFromCache, refresh, flush, subscribe, loadGoogleScript, ApiError, pendingCount, cancelSync, resumeSync, logout } from './data.js';
 import { esc, icon, toast } from './ui.js';
 
 const routes = [];
@@ -42,10 +42,10 @@ function paintShell(route) {
 }
 function paintHeader(title, top) {
   const pend = pendingCount(), failed = S.failed.length;
-  const state = S.syncing ? 'กำลังซิงก์…' : !S.online ? 'ออฟไลน์' : failed ? `ค้าง ${failed}` : pend ? `รอส่ง ${pend}` : (S.lastSync ? `ซิงก์ ${new Date(S.lastSync).toTimeString().slice(0, 5)}` : 'ยังไม่ได้ซิงก์');
+  const state = S.paused ? 'พักซิงก์' : S.syncing || S.sending ? 'กำลังซิงก์…' : !S.online ? 'ออฟไลน์' : failed ? `ค้าง ${failed}` : pend ? `รอส่ง ${pend}` : (S.lastSync ? `ซิงก์ ${new Date(S.lastSync).toTimeString().slice(0, 5)}` : 'ยังไม่ได้ซิงก์');
   const cls = !S.online ? 'x' : failed ? 'err' : pend ? 'w' : '';
   const d = new Date(), be = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear() + 543}`;
-  $('#hdr').innerHTML = `<div class="rw"><div class="brand"><i></i><span id="ttl">CRM</span></div><button class="hbtn" data-go="#/settings/sync" aria-label="อัปเดต/ซิงก์">${icon('refresh')}${failed ? `<em class="bdg">${failed}</em>` : ''}</button></div><button class="st" data-go="#/settings/sync" aria-label="สถานะซิงก์">${be} · <span class="dot ${cls}"></span> ${state}</button>`;
+  $('#hdr').innerHTML = `<div class="rw"><div class="brand"><i></i><span id="ttl">CRM</span></div>${!S.paused && (S.syncing || S.sending) ? '<button class="hbtn" data-cancel-sync aria-label="ยกเลิกซิงก์" title="ยกเลิกซิงก์">×</button>' : ''}<button class="hbtn" data-go="#/settings/sync" aria-label="อัปเดต/ซิงก์">${icon('refresh')}${failed ? `<em class="bdg">${failed}</em>` : ''}</button></div><button class="st" data-go="#/settings/sync" aria-label="สถานะซิงก์">${be} · <span class="dot ${cls}"></span> ${state}</button>`;
 }
 export const setTitle = t => { document.title = `${t} · CRM`; };
 
@@ -61,7 +61,7 @@ async function render() {
   // fresh container each render: drops every listener the previous page attached (no stacked handlers)
   const old = $('#view'); const view = old.cloneNode(false); old.replaceWith(view);
   if (!route) { view.innerHTML = `<div class="empty">ไม่พบหน้านี้<br><a href="#/">กลับหน้าแรก</a></div>`; return; }
-  if (!S.model) { view.innerHTML = `<div class="empty">กำลังโหลดข้อมูล…</div>`; return; }
+  if (!S.model || (S.partial && route.mod !== 'home')) { view.innerHTML = `<div class="empty">${S.paused ? '<button class="btn sm" data-resume-sync>ซิงก์ต่อ</button>' : 'กำลังโหลดข้อมูล…'}</div>`; return; }
   try {
     const mod = pageCache[route.mod] || (pageCache[route.mod] = await import(`./pages/${route.mod}.js?v=${encodeURIComponent(VERSION)}`));
     if (epoch !== renderEpoch) return;
@@ -83,6 +83,12 @@ async function render() {
 
 // global delegated navigation
 document.addEventListener('click', e => {
+  if (e.target.closest('[data-cancel-sync]')) { cancelSync(); return; }
+  if (e.target.closest('[data-resume-sync]')) {
+    resumeSync();
+    start();
+    return;
+  }
   const a = e.target.closest('a[href^="#/"]'); if (a) forward = true;
   const g = e.target.closest('[data-go]'); if (g && !e.defaultPrevented) { e.preventDefault(); go(g.dataset.go); }
   if (e.target.closest('[data-back]')) { e.preventDefault(); back(); }
@@ -100,10 +106,15 @@ function flushRender() {
     dirty = false; const y = scrollY; render().then(() => scrollTo(0, y));
   }, 150);
 }
+let renderedModel = null, renderedPause = false;
 subscribe(() => {
   const { path } = parseHash();
   paintHeader('', routes.find(r => r.re.test(path))?.top);
-  flushRender();
+  if (renderedModel !== S.model || renderedPause !== S.paused || path === '/settings/sync') {
+    renderedModel = S.model;
+    renderedPause = S.paused;
+    flushRender();
+  }
 });
 document.addEventListener('focusout', () => { if (dirty) setTimeout(() => { if (dirty && !busy()) flushRender(); }, 200); });
 document.addEventListener('sheetclose', () => { if (dirty) setTimeout(flushRender, 50); });
@@ -136,13 +147,16 @@ async function start() {
   } catch (e) {
     if (e.status === 401) { setToken(''); return showLogin(e.message); }
     if (e.status === 403) { setToken(''); return showLogin(e.message); }
-    if (e.status === 0 && await loadFromCache()) { S.user = { email: '(ออฟไลน์)', role: '', isAdmin: false }; } else return showLogin(e.message);
+    if (e.status === 0 && await loadFromCache({ offline: true })) { S.user = { email: '(ออฟไลน์)', role: '', isAdmin: false }; } else return showLogin(e.message);
   }
-  const cached = await loadFromCache();
+  const cached = !!S.model || await loadFromCache();
   if (cached) render();
-  try { await refresh({ quiet: cached }); } catch (e) {
+  try {
+    if (cached && pendingCount()) await flush();
+    await refresh({ quiet: cached, staged: !cached });
+  } catch (e) {
     if (e.status === 401 || e.status === 403) { setToken(''); return showLogin(e.message); }
-    if (!cached) { $('#view').innerHTML = `<div class="banner bad">โหลดข้อมูลไม่สำเร็จ: ${esc(e.message)}<br><button class="btn sm" style="margin-top:8px" onclick="location.reload()">ลองใหม่</button></div>`; return; }
+    if (!cached && !S.model) { $('#view').innerHTML = `<div class="banner bad">โหลดข้อมูลไม่สำเร็จ: ${esc(e.message)}<br><button class="btn sm" style="margin-top:8px" onclick="location.reload()">ลองใหม่</button></div>`; return; }
   }
   render();
   flush().catch(e => { if (e.status === 401 || e.status === 403) showLogin('เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง (งานที่ค้างจะไม่หาย)'); });

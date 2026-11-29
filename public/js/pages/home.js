@@ -8,7 +8,7 @@ import { S } from '../data.js';
 export default function home({ m, query = {} }) {
   const k = D.customerCounts(m);
   const [from, to] = D.periodRange('month', m.today);
-  const sales = D.salesBetween(m, from, to);
+  const sales = S.partial ? null : D.salesBetween(m, from, to);
   const sug = D.suggestions(m);
   const due = sug.today.length + sug.over.length + sug.late.length;
   const labels = D.customerLabelCounts(m);
@@ -16,7 +16,7 @@ export default function home({ m, query = {} }) {
   let pinned=null;try{const x=JSON.parse(localStorage.getItem(preferenceKey));if(Array.isArray(x))pinned=x;}catch{}
   const shortcuts=pinned===null?labels.slice(0,8):pinned.map(l=>labels.find(([name])=>name===l)).filter(Boolean);
   const html = `
-    <a class="inv" href="#/sales"><div><div class="t">ยอดขายเดือนนี้</div><div class="f6 num">${D.money(sales.total)} ฿</div></div><div class="ta-r t">${sales.billCount} บิล · ${[...sales.byCust.keys()].filter(id=>id && id!=='000').length} ร้าน<br>เฉลี่ย ${D.money(sales.billCount?sales.total/sales.billCount:0)} ฿/บิล ›</div></a>
+    ${S.partial && S.paused ? '<button class="btn block" data-resume-sync>ซิงก์ต่อ</button>' : S.partial ? '<div class="inv" role="status">กำลังโหลดรายการบิลสำหรับยอดขาย…</div>' : `<a class="inv" href="#/sales"><div><div class="t">ยอดขายเดือนนี้</div><div class="f6 num">${D.money(sales.total)} ฿</div></div><div class="ta-r t">${sales.billCount} บิล · ${[...sales.byCust.keys()].filter(id=>id && id!=='000').length} ร้าน<br>เฉลี่ย ${D.money(sales.billCount?sales.total/sales.billCount:0)} ฿/บิล ›</div></a>`}
     <div class="sr">${icon('search')}<input id="hs" type="search" value="${esc(query.q || '')}" placeholder="ค้นหา ร้าน รหัส เบอร์ ป้าย สินค้า บิล" autocomplete="off" enterkeyhint="search"></div>
     <div id="hres" class="stack"></div>
     <div class="c hstat">
@@ -26,7 +26,7 @@ export default function home({ m, query = {} }) {
       <a data-go="#/customers?f=closed"><b>${k.closed}</b>เลิกกิจการ</a>
     </div>
     <div class="g4 hacts">
-      <button class="ab" id="addc">${icon('plus')}ลูกค้าใหม่</button>
+      <button class="ab" id="addc" ${S.partial ? 'disabled' : ''}>${icon('plus')}ลูกค้าใหม่</button>
       <a class="ab" href="#/follow">${icon('bell')}รอบลูกค้า${due ? `<em class="bdg">${due > 99 ? '99+' : due}</em>` : ''}</a>
       <a class="ab p" href="#/orders?new=1">${icon('cart')}รับออเดอร์</a>
       <a class="ab" href="#/map">${icon('map')}แผนที่</a>
@@ -58,7 +58,8 @@ export default function home({ m, query = {} }) {
         const parts = [];
         if (r.customers.length) parts.push(`<div class="t">ลูกค้า (${r.customers.length}${r.customers.length >= 30 ? '+' : ''})</div>${r.customers.map(c => custRow(m, c)).join('')}<a class="btn line block" href="#/customers?q=${encodeURIComponent(q)}">ดูผลค้นหาลูกค้าทั้งหมด ›</a>`);
         if (r.products.length) parts.push(`<div class="t">สินค้า</div><div class="sc">${r.products.map(p => `<div class="li" data-prod="${esc(p.code)}"><div class="grow ell">${esc(p.name)}</div><div class="t">${esc(p.code)}</div></div>`).join('')}</div>`);
-        if (r.bills.length) parts.push(`<div class="t">บิล</div><div class="sc">${r.bills.map(b => `<div class="li" data-bill="${esc(b.no)}"><div class="grow ell">${esc(b.no)} · ${esc(D.custName(m, b.customerId))}</div><div class="num">${D.money(D.billTotal(m, b.no))}</div></div>`).join('')}</div>`);
+        if (!S.partial && r.bills.length) parts.push(`<div class="t">บิล</div><div class="sc">${r.bills.map(b => `<div class="li" data-bill="${esc(b.no)}"><div class="grow ell">${esc(b.no)} · ${esc(D.custName(m, b.customerId))}</div><div class="num">${D.money(D.billTotal(m, b.no))}</div></div>`).join('')}</div>`);
+        if (S.partial) parts.push('<div class="t" role="status">กำลังโหลดข้อมูลสำหรับค้นหาบิล…</div>');
         res.innerHTML = parts.join('') || `<div class="empty">ไม่พบ “${esc(q)}”</div>`;
       };
       inp.addEventListener('input', run);

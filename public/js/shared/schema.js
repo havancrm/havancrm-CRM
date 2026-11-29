@@ -177,6 +177,8 @@ export const TOTAL_COLUMNS = TABS.reduce((n, t) => n + SCHEMA[t].length, 0);
 
 // Tabs the app loads on bootstrap (read model). Logs/review tabs are loaded lazily.
 export const CORE_TABS = ['customers','customer_phones','customer_labels','products','bills','bill_items','orders','order_items','field_events','photos','systemSettings'];
+export const FIRST_TABS = CORE_TABS.filter(tab => tab !== 'bill_items');
+export const DETAIL_TABS = ['bills', 'bill_items'];
 
 // Tabs that carry an opId column and therefore support duplicate-save protection.
 export const OPID_TABS = TABS.filter(t => SCHEMA[t].includes('opId'));

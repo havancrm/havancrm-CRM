@@ -309,7 +309,9 @@ export function applyMutationsLocal(raw, mutations) {
   for (const m of mutations) {
     const rows = raw[m.tab] || (raw[m.tab] = []);
     switch (m.op) {
-      case 'append': rows.push({ ...m.row }); break;
+      case 'append':
+        if (!m.row.opId || !rows.some(row => row.opId === m.row.opId)) rows.push({ ...m.row });
+        break;
       case 'appendUnique': for (const r of m.rows) if (!rows.some(x => x[m.col] === r[m.col])) rows.push({ ...r }); break;
       case 'appendUniqueComposite': for (const r of m.rows) if (!rows.some(x => m.cols.every(c => x[c] === r[c]))) rows.push({ ...r }); break;
       case 'update': {

@@ -50,6 +50,17 @@ test('bootstrap returns every core tab with its real header row', async () => {
   for (const vr of r.body.valueRanges) assert.deepEqual(vr.values[0], SCHEMA[vr.range.split('!')[0]]);
 });
 
+test('scoped bootstrap validates requested tabs and preserves authentication', async () => {
+  fresh();
+  const result = await call('/api/bootstrap?tabs=customers,bills,customers');
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.valueRanges.map(range => range.range.split('!')[0]), ['customers', 'bills']);
+  for (const name of ['ACCESS', 'changes', '', 'unknown']) {
+    assert.equal((await call('/api/bootstrap?tabs=' + name)).status, 400);
+  }
+  assert.equal((await call('/api/bootstrap?tabs=customers', { user: 'off@local' })).status, 403);
+});
+
 test('diagnostics: all 14 tabs / 141 columns verified', async () => {
   fresh();
   const d = await call('/api/diagnostics');

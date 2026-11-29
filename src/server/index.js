@@ -55,12 +55,15 @@ export default {
       }
 
       if (url.pathname === '/api/bootstrap' && req.method === 'GET') {
+        const requested = url.searchParams.get('tabs');
+        const tabs = requested === null ? CORE_TABS : [...new Set(requested.split(','))];
+        if (tabs.some(tab => !CORE_TABS.includes(tab))) return json({ error: 'แท็บที่ขอไม่อยู่ในฐานข้อมูลแอป' }, 400);
         if (store.mode === 'sheets') {
-          const r = await store.batchGetRaw(CORE_TABS);
+          const r = await store.batchGetRaw(tabs);
           if (!r.ok) return json({ error: `อ่านฐานข้อมูลไม่สำเร็จ (${r.status})` }, 502);
           return new Response(r.body, { status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-crm-mode': 'sheets' } });
         }
-        return json(await store.batchGet(CORE_TABS), 200, { 'x-crm-mode': 'memory' });
+        return json(await store.batchGet(tabs), 200, { 'x-crm-mode': 'memory' });
       }
 
       if (url.pathname.startsWith('/api/tab/') && req.method === 'GET') {

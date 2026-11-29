@@ -1,7 +1,7 @@
 import * as D from '../shared/domain.js';
 import { rowsToObjects, TABS, TOTAL_COLUMNS } from '../shared/schema.js';
 import { esc, icon, fmtDate, fmtDateTime, toast, confirmBox, sheet, download, debounce, uuid } from '../ui.js';
-import { S, api, enqueue, flush, retryFailed, discardOp, refresh, clearCache, logout, pendingCount, readImportJournal, saveImportJournal, clearImportJournal } from '../data.js';
+import { S, api, enqueue, flush, retryFailed, discardOp, refresh, cancelSync, resumeSync, clearCache, logout, pendingCount, readImportJournal, saveImportJournal, clearImportJournal } from '../data.js';
 import { VERSION } from '../version.js';
 import { emptyMsg, pager, bindPager, openBill, openProduct } from './common.js';
 import { parseBills, parseCustomers, analyzeBills, analyzeCustomers, decodeBuffer, detectKind, sha256Hex } from '../ttx.js';
@@ -258,7 +258,7 @@ async function runChunks(out, pr, batch, chunks, btn, extraOps = [], recovered =
     }
     for (const [i, op] of extraOps.entries()) { if(chunks.length+i<journal.next)continue; pr.textContent = `ผูกรหัส ${i + 1}/${extraOps.length}…`; const r = await api('/api/ops', { method: 'POST', body: { deviceId: S.deviceId, ops: [{ ...op, dataset: S.health?.dataset, opId: `${batch.batchId}-L${i}`, at: journal.at }] } }); if (!['ok','duplicate'].includes(r.results[0].status)) throw new Error(r.results[0].message||'ไม่ได้รับการยืนยัน'); journal=await saveImportJournal({...journal,next:chunks.length+i+1}); }
     await clearImportJournal();
-    pr.innerHTML = '<span style="color:var(--ok)">นำเข้าเรียบร้อย กำลังโหลดข้อมูลใหม่…</span>'; await refresh(); toast('นำเข้าเรียบร้อย'); location.hash = '#/settings/imports';
+    pr.innerHTML = '<span style="color:var(--ok)">นำเข้าเรียบร้อย กำลังโหลดข้อมูลใหม่…</span>'; await refresh({ tabs: ['customers', 'customer_phones', 'customer_labels', 'bills', 'bill_items', 'orders', 'order_items', 'field_events', 'photos'] }); toast('นำเข้าเรียบร้อย'); location.hash = '#/settings/imports';
   } catch (er) { pr.innerHTML = `<span style="color:var(--bad)">หยุดที่ผิดพลาด: ${esc(er.message)} (รายการที่นำเข้าไปแล้วไม่ซ้ำเมื่อลองใหม่)</span>`; btn.disabled = false; }
 }
 
@@ -296,8 +296,10 @@ function sync({ m }) {
   return {
     title: 'ซิงก์ และบัญชี',
     html: `<div class="stack">
-      <div class="card"><dl class="kv"><dt>บัญชี</dt><dd>${esc(S.user?.email || '')}</dd><dt>เวอร์ชันแอป</dt><dd>${esc(VERSION)}</dd><dt>เวอร์ชันเซิร์ฟเวอร์</dt><dd>${esc(S.health?.version || '')} (${esc(S.health?.mode || '')})</dd><dt>อุปกรณ์</dt><dd>${esc(S.deviceId)}</dd><dt>สถานะ</dt><dd>${S.online ? 'ออนไลน์' : 'ออฟไลน์'}</dd><dt>ซิงก์ล่าสุด</dt><dd>${S.lastSync ? fmtDateTime(D.nowIso(S.lastSync)) : '—'}</dd><dt>ข้อมูล</dt><dd>${m.customers.length} ลูกค้า · ${m.bills.length} บิล · ${m.raw.bill_items.length} รายการ · ${m.products.length} สินค้า</dd></dl></div>
-      <button class="btn grad block" id="sn">${icon('refresh')} ซิงก์ตอนนี้</button>
+      <div class="card"><dl class="kv"><dt>บัญชี</dt><dd>${esc(S.user?.email || '')}</dd><dt>เวอร์ชันแอป</dt><dd>${esc(VERSION)}</dd><dt>เวอร์ชันเซิร์ฟเวอร์</dt><dd>${esc(S.health?.version || '')} (${esc(S.health?.dataMode || S.health?.mode || '')})</dd><dt>อุปกรณ์</dt><dd>${esc(S.deviceId)}</dd><dt>สถานะ</dt><dd>${S.online ? 'ออนไลน์' : 'ออฟไลน์'}</dd><dt>ซิงก์ล่าสุด</dt><dd>${S.lastSync ? fmtDateTime(D.nowIso(S.lastSync)) : '—'}</dd><dt>ข้อมูล</dt><dd>${m.customers.length} ลูกค้า · ${m.bills.length} บิล · ${m.raw.bill_items.length} รายการ · ${m.products.length} สินค้า</dd></dl></div>
+      <button class="btn grad block" id="sn">${icon('refresh')} ${S.paused ? 'ซิงก์ต่อ' : 'ซิงก์ตอนนี้'}</button>
+      ${!S.paused && (S.syncing || S.sending) ? '<button class="btn line block" id="cancel-sync">ยกเลิกซิงก์</button>' : ''}
+      ${S.paused ? '<div class="banner" role="status">พักซิงก์แล้ว งานที่ยังไม่ยืนยันจะอยู่ในคิว</div>' : ''}
       <div class="sec">งานที่รอส่ง (${q.length})</div>
       <div class="list">${q.map(o => `<div class="li" style="cursor:default;align-items:flex-start"><div class="grow"><div class="t" style="font-weight:500">${esc(o.type)}</div><div class="xs faint">${fmtDateTime(D.nowIso(o.at))}${o.error ? ` · <span style="color:var(--bad)">${esc(o.error)}</span>` : ' · รอส่ง'}</div></div>${o.error ? `<button class="btn ghost sm" data-dis="${esc(o.opId)}">ทิ้ง</button>` : ''}</div>`).join('') || emptyMsg('ไม่มีงานค้าง')}</div>
       ${S.failed.length ? `<button class="btn line block" id="rt">ส่งงานที่ค้างอีกครั้ง</button>` : ''}
@@ -305,7 +307,8 @@ function sync({ m }) {
       <button class="btn line block" id="cc">ล้างแคชในเครื่อง (งานที่รอส่งไม่หาย)</button>
       <button class="btn line block" id="lo" style="color:var(--bad)">ออกจากระบบ</button></div>`,
     after(root) {
-      root.querySelector('#sn').onclick = async e => { e.target.disabled = true; try { await flush(); await refresh(); toast(S.queue.length ? `ยังมีงานค้าง ${S.queue.length} รายการ` : S.online ? 'ซิงก์แล้ว' : 'เชื่อมต่อเพื่อซิงก์อีกครั้ง'); } catch (er) { toast(er.message); } e.target.disabled = false; };
+      root.querySelector('#sn').onclick = async e => { e.target.disabled = true; resumeSync(); try { await flush(); if (!S.paused) await refresh(); if (!S.paused) toast(S.queue.length ? `ยังมีงานค้าง ${S.queue.length} รายการ` : S.online ? 'ซิงก์แล้ว' : 'เชื่อมต่อเพื่อซิงก์อีกครั้ง'); } catch (er) { toast(er.message); } e.target.disabled = false; };
+      root.querySelector('#cancel-sync')?.addEventListener('click', cancelSync);
       root.querySelector('#rt')?.addEventListener('click', () => retryFailed().then(() => toast(S.queue.length ? `ยังมีงานค้าง ${S.queue.length} รายการ` : 'ส่งงานแล้ว')).catch(error => toast(error.message)));
       root.addEventListener('click', async e => { const d = e.target.closest('[data-dis]'); if (d && await confirmBox('ทิ้งงานนี้? ข้อมูลที่ยังไม่ได้ส่งจะหายไป', 'ทิ้ง')) { await discardOp(d.dataset.dis); location.reload(); } });
       root.querySelector('#dg')?.addEventListener('click', async () => {

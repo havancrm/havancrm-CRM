@@ -1,8 +1,4 @@
 /* HAVAN CRM theme - same tokens, sizes and look as the aCRM (ART) app so sales staff find everything where they expect it. */
-@font-face{font-family:"Sarabun";font-style:normal;font-weight:400;font-display:block;src:url(/fonts/sarabun-thai-400-normal.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
-@font-face{font-family:"Sarabun";font-style:normal;font-weight:400;font-display:block;src:url(/fonts/sarabun-latin-400-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:"Sarabun";font-style:normal;font-weight:600;font-display:block;src:url(/fonts/sarabun-thai-700-normal.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
-@font-face{font-family:"Sarabun";font-style:normal;font-weight:600;font-display:block;src:url(/fonts/sarabun-latin-700-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 :root{--fs1:13px;--fs2:14px;--fs3:16px;--fs4:20px;
   --sub:#c9d4ea;--page:#cfd6e4;--tint-w:#FBF0D6;--tint-ok:#E3F4EA;--tint-new:#fff7e0;
   --n:#1B2F57;--n2:#0A2A66;--n9:#0F1F3D;--n7:#2A4A86;--n5:#4A6BA8;--n3:#9FB3D6;--n1:#DCE5F4;

@@ -5,7 +5,6 @@ const PAGES = ['checkin', 'common', 'customer', 'customers', 'forms', 'home', 'm
 const SHELL = [
   '/', '/manifest.webmanifest', '/icon.svg', '/img/slip-template.png',
   ...['css/app.css', 'js/app.js'].map(path => `/${path}?v=${VERSION}`),
-  ...['Thai', 'Latin'].flatMap(script => [400, 700].map(weight => `/fonts/sarabun-${script.toLowerCase()}-${weight}-normal.woff2`)),
   ...['data', 'slip', 'ttx', 'ui', 'version', 'shared/domain', 'shared/ops', 'shared/schema'].map(name => `/js/${name}.js`),
   ...PAGES.map(name => `/js/pages/${name}.js`),
   ...PAGES.map(name => `/js/pages/${name}.js?v=${encodeURIComponent(VERSION)}`),
