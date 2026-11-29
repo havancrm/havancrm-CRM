@@ -76,5 +76,7 @@ export function buildFixtures({ now = Date.now(), customers = 80, billsPerCustom
     if (i % 4 === 1) out.visits.push({ visitId: `V-seed-${i}`, customerId: id, at: nowIso(now - (3 + i % 40) * 86400000), lat: '13.7', lng: '100.5', source: 'app', note: 'เข้าพบทดสอบ', fileId: '', status: 'done', plannedAt: '', completedAt: nowIso(now - (3 + i % 40) * 86400000), outcome: '', opId: `seed-v-${i}`, updatedAt: nowIso(now), data: '{"kind":"visit"}' });
     if (i % 10 === 2) out.visits.push({ visitId: `V-seed-p${i}`, customerId: id, at: '', lat: '', lng: '', source: 'app', note: 'นัดทดสอบ', fileId: '', status: 'planned', plannedAt: dayStr(today + 2 + (i % 5)), completedAt: '', outcome: '', opId: `seed-p-${i}`, updatedAt: nowIso(now), data: '{"kind":"appointment"}' });
   }
+  out.field_events = out.visits.map(v=>({...v,eventId:v.visitId,type:'เข้าพบ',dueAt:v.plannedAt,gpsSource:v.source}));
+  out.systemSettings = Object.entries(JSON.parse(out.systemSettings[0].data)).map(([key,value])=>({key,value:String(value),updatedAt:nowIso(now)}));
   return out;
 }
