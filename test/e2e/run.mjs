@@ -584,7 +584,7 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
     await go('#/');ok((await page.locator('.inv').innerText()).includes('เฉลี่ย'),'monthly average missing');
     await page.click('#pinlabels');await page.waitForSelector('#pinlist input');
     const first=page.locator('#pinlist input').first();const name=await first.getAttribute('value');
-    for(const checkbox of await page.locator('#pinlist input:checked').all())await checkbox.uncheck();
+    while(await page.locator('#pinlist input:checked').count())await page.locator('#pinlist input:checked').first().uncheck();
     await first.check();await page.click('#pinsave');
     await page.waitForFunction(()=>document.querySelectorAll('.hlab .hlr').length===1);
     await page.reload();await page.waitForSelector('.hlab .hlr');ok((await page.locator('.hlab .hlr').innerText()).includes(name),'pin not retained');
