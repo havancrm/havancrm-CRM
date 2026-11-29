@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SCHEMA, TABS, TOTAL_COLUMNS, rowsToObjects, objectToRow, checkHeaders, OPID_TABS } from '../../public/js/shared/schema.js';
 
-test('18 tabs / 178 columns exactly as delivered', () => {
-  assert.equal(TABS.length, 18);
-  assert.equal(TOTAL_COLUMNS, 178);
-  const expected = { customers: 26, customer_phones: 3, customer_labels: 3, bills: 10, bill_items: 7, products: 2, orders: 13, order_items: 8, visits: 15, tasks: 13, activities: 10, gps: 12, photos: 14, ACCESS: 4, changes: 9, systemSettings: 3, IMPORT_BATCHES: 11, IMPORT_REVIEW: 15 };
+test('14 tabs / 141 columns exactly as delivered', () => {
+  assert.equal(TABS.length, 14);
+  assert.equal(TOTAL_COLUMNS, 141);
+  const expected = {"customers":27,"customer_phones":3,"customer_labels":3,"products":8,"bills":12,"bill_items":8,"orders":14,"order_items":8,"field_events":23,"photos":11,"ACCESS":3,"systemSettings":3,"IMPORT_BATCHES":7,"changes":11};
   for (const [t, n] of Object.entries(expected)) assert.equal(SCHEMA[t].length, n, t);
 });
 test('header names unique within each tab', () => {
@@ -22,19 +22,19 @@ test('objectToRow follows the real sheet header order', () => {
   assert.deepEqual(objectToRow(['b', 'a', 'x'], { a: 1, b: 'q' }), ['q', '1', '']);
 });
 test('checkHeaders reports missing columns and ignores order', () => {
-  const ok = checkHeaders('products', ['name', 'code']);
+  const ok = checkHeaders('products', [...SCHEMA.products].reverse());
   assert.ok(ok.ok);
-  const bad = checkHeaders('products', ['code']);
+  const bad = checkHeaders('products', SCHEMA.products.filter(h => h !== 'name'));
   assert.deepEqual(bad.missing, ['name']);
 });
 test('opId-bearing tabs support duplicate-save protection', () => {
-  for (const t of ['orders', 'visits', 'tasks', 'activities', 'gps', 'photos']) assert.ok(OPID_TABS.includes(t), t);
+  for (const t of ['orders', 'field_events', 'photos', 'changes']) assert.ok(OPID_TABS.includes(t), t);
 });
 
 import fs from 'node:fs';
-test('SCHEMA equals the header rows captured from the REAL CRM spreadsheet (all 18 tabs, same order)', () => {
+test('SCHEMA equals the header rows captured from the REAL CRM spreadsheet (all 14 tabs, same order)', () => {
   const live = JSON.parse(fs.readFileSync(new URL('../fixtures/live-headers.json', import.meta.url), 'utf8')).tabs;
   assert.deepEqual(Object.keys(live), TABS);
   for (const t of TABS) assert.deepEqual(live[t], SCHEMA[t], t);
-  assert.equal(Object.values(live).reduce((n, a) => n + a.length, 0), 178);
+  assert.equal(Object.values(live).reduce((n, a) => n + a.length, 0), 141);
 });
