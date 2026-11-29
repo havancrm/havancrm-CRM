@@ -301,7 +301,7 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
     const c = M0.customers.find(c => !D.hasGps(c) && D.customerStats(M0, c.id).status !== 'closed'); await go(`#/c/${c.id}`); await page.locator('[data-act="geo"]').click(); await page.waitForSelector('.sheet #gb'); await page.click('#gb');
     const r = await until(async () => { const x = await raw(); const cc = x.customers.find(q => q.id === c.id); return cc.gpsLat && x; }); const cc = r.customers.find(q => q.id === c.id);
     ok(cc.gpsLat.startsWith('13.7563') && cc.gpsLng.startsWith('100.5018') && cc.gpsUpdatedAt, JSON.stringify([cc.gpsLat, cc.gpsLng, cc.mapLink])); ok(r.field_events.some(g => g.customerId === c.id && g.gpsSource === 'store'), 'gps row');
-    const ch = await tab('changes'); ok(ch.some(x => x.entity === 'customers' && x.id === c.id && x.action === 'update'), 'changes log');
+    const ch = await tab('changes'); ok(ch.some(x => x.entity === 'customers' && x.entityId === c.id && x.action === 'update'), 'changes log');
   });
   await step('photo is optional: store photo uploads, row saved and file id attached to customer', async () => {
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
