@@ -203,15 +203,20 @@ export async function refresh({ quiet = false, tabs = CORE_TABS, confirmed = [],
     S.syncing = true;
     emit();
     try {
+      let details;
       if (staged && !snapshot && S.health?.dataMode === 'apps-script') {
-        const first = await readTabs(FIRST_TABS, controller.signal);
+        const initial = readTabs(FIRST_TABS, controller.signal);
+        details = readTabs(DETAIL_TABS, controller.signal).then(value => ({ value }), error => ({ error }));
+        const first = await initial;
         adopt({ ...first.boot, owner: cacheOwner() }, first.raw, true);
         tabs = DETAIL_TABS;
       }
       const cached = tabs === CORE_TABS || S.partial ? null : await kvGet(snapshotKey);
       const newer = cached?.owner === cacheOwner() && cached?.startedAt > (snapshot?.startedAt || 0);
       const base = newer ? cached : snapshot;
-      const latest = tabs.length ? await readTabs(tabs, controller.signal) : { boot: {}, raw: {} };
+      const fetched = details ? await details : null;
+      if (fetched?.error) throw fetched.error;
+      const latest = fetched?.value || (tabs.length ? await readTabs(tabs, controller.signal) : { boot: {}, raw: {} });
       const boot = {
         ...base,
         ...latest.boot,
@@ -246,6 +251,7 @@ export async function refresh({ quiet = false, tabs = CORE_TABS, confirmed = [],
       return false;
     } finally {
       clearTimeout(timeout);
+      if (!controller.signal.aborted) controller.abort();
       activeRead = null;
       S.syncing = false;
       emit();
