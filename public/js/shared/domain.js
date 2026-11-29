@@ -97,7 +97,7 @@ export function buildModel(raw, now = Date.now()) {
     const events = raw.field_events.filter(e => !e.deletedAt);
     const visits = events.filter(e => e.type === 'เข้าพบ' || e.type === 'visit').map(e => ({...e, visitId:e.eventId, plannedAt:e.dueAt, source:e.gpsSource}));
     const tasks = events.filter(e => e.type === 'ติดตาม' || e.type === 'task').map(e => ({...e, taskId:e.eventId}));
-    const activities = events.filter(e => !visits.some(v=>v.eventId===e.eventId) && !tasks.some(t=>t.eventId===e.eventId) && e.type!=='gps' && e.type!=='พิกัด').map(e=>({...e,activityId:e.eventId,refId:e.parentEventId}));
+    const activities = events.filter(e => !['เข้าพบ','visit','ติดตาม','task'].includes(e.type) && e.type!=='gps' && e.type!=='พิกัด').map(e=>({...e,activityId:e.eventId,refId:e.parentEventId}));
     const gps = events.filter(e=>e.lat!=='' && e.lng!=='' && e.lat!=null && e.lng!=null).map(e=>({...e,gpsId:e.eventId,visitId:e.parentEventId,accuracy:e.gpsAccuracy,source:e.gpsSource}));
     raw = {...raw,visits,tasks,activities,gps,photos:(raw.photos||[]).filter(p=>!p.deletedAt).map(p=>({...p,visitId:p.eventId}))};
   }
@@ -429,7 +429,7 @@ export function buildSearchIndex(m) {
     addr: normText(c.address),
     labels: custLabels(m, c.id).map(normText),
     phones: custPhones(m, c.id).map(digits),
-    extra: normText([c.type, c.lineId, c.keepNote, c.customerNote, c.taxName].join(' ')),
+    extra: normText([c.type, c.lineId, c.customerNote, c.taxName].join(' ')),
   }));
   return m._sidx;
 }
