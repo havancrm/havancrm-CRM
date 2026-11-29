@@ -101,7 +101,7 @@ export default function order({ m, params, query }) {
         if (!rows.length) { pk.innerHTML = emptyMsg('ยังไม่มีสินค้าที่สั่งประจำ'); return drawBar(); }
       } else {
         const list = term ? D.searchProducts(m, term, 80) : m.products.slice(0, 80);
-        head = `<label class="search" style="margin-bottom:8px">${icon('search')}<input id="pq" type="search" value="${esc(term)}" placeholder="ค้นหาชื่อหรือรหัสสินค้า (${m.products.length} รายการ)" autocomplete="off"></label>`;
+        head = `<label class="search" style="margin-bottom:8px">${icon('search')}<input id="pq" type="text" enterkeyhint="search" value="${esc(term)}" placeholder="ค้นหาชื่อหรือรหัสสินค้า (${m.products.length} รายการ)" autocomplete="off"></label>`;
         rows = list.map(p => ({ ok: true, code: p.code, name: p.name, price: pidx.get(p.code)?.price || '', qty: pidx.get(p.code)?.qty || '' }));
         pk.innerHTML = head + (rows.length ? `<div class="list">${rows.map(itemRow).join('')}</div>` : emptyMsg('ไม่พบสินค้า'));
         const pq = pk.querySelector('#pq'); pq.addEventListener('input', debounce(() => { term = pq.value.trim(); const pos = pq.selectionStart; draw(); const n = root.querySelector('#pq'); n.focus(); n.setSelectionRange(pos, pos); }, 220));
@@ -157,7 +157,7 @@ export default function order({ m, params, query }) {
     const sync = () => { cart.paymentTerm = root.querySelector('#tm').value.trim(); cart.note = root.querySelector('#nt').value.trim(); persist(); };
     root.querySelector('#tm').oninput = sync; root.querySelector('#nt').oninput = sync;
 
-    const build = status => ({ order: { no: cart.no, customerId: cid, date: existing?.date || m.today, paymentTerm: cart.paymentTerm, vatMode: cart.vatMode || 'NONE', status, note: cart.note, billNo: existing?.billNo || '', customerNameOverride: existing?.customerNameOverride || '' }, lines: cart.lines.filter(l => D.num(l.qty) > 0) });
+    const build = status => ({ isNew, order: { no: cart.no, customerId: cid, date: existing?.date || m.today, paymentTerm: cart.paymentTerm, vatMode: cart.vatMode || 'NONE', status, note: cart.note, billNo: existing?.billNo || '', customerNameOverride: existing?.customerNameOverride || '' }, lines: cart.lines.filter(l => D.num(l.qty) > 0) });
     let saving = false;
     const save = async status => {
       if (saving || !canEdit) return;

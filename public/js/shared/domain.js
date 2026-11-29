@@ -52,6 +52,14 @@ export function dayStr(n) {
 }
 export const dateOf = s => String(s || '').slice(0, 10);
 
+function normalizeOrderDate(value) {
+  const serial = String(value ?? '').trim();
+  // Some legacy order dates are stored as unformatted Google Sheets serials.
+  if (!/^\d{5}(?:\.\d+)?$/.test(serial)) return value;
+  const sheetEpoch = dayNum('1899-12-30');
+  return dayStr(sheetEpoch + Math.floor(Number(serial)));
+}
+
 export function parseJson(s, fallback = {}) {
   if (!s) return fallback;
   if (typeof s === 'object') return s;
@@ -126,7 +134,10 @@ export function buildModel(raw, now = Date.now()) {
   m.activitiesByCust = groupBy(activities, 'customerId');
   m.gpsByCust = groupBy(raw.gps || [], 'customerId');
   m.photosByCust = groupBy(raw.photos || [], 'customerId');
-  m.orders = raw.orders || [];
+  m.orders = (raw.orders || []).map(order => {
+    const date = normalizeOrderDate(order.date);
+    return date === order.date ? order : { ...order, date };
+  });
   m.orderItems = groupBy(raw.order_items || [], 'orderNo', (a, b) => num(a.line) - num(b.line));
   m._stats = new Map();
   return m;

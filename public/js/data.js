@@ -62,18 +62,18 @@ export async function api(path, init = {}) {
   const headers = { 'x-device-id': S.deviceId, ...(init.headers || {}) };
   if (S.health?.authMode === 'dev') headers['x-dev-user'] = localStorage.getItem('devUser') || 'dev@local';
   else if (S.token) headers.authorization = `Bearer ${S.token}`;
-  if (init.body && typeof init.body !== 'string') { init.body = JSON.stringify(init.body); headers['content-type'] = 'application/json'; }
+  let body = init.body;
+  if (body && typeof body !== 'string') { body = JSON.stringify(body); headers['content-type'] = 'application/json'; }
   let r;
-  try { r = await fetch(path, { ...init, headers, cache: 'no-store' }); } catch (e) { throw new ApiError('ออฟไลน์', 0); }
+  try { r = await fetch(path, { ...init, body, headers, cache: 'no-store', redirect: 'manual' }); }
+  catch (e) { if (init.signal?.aborted) throw init.signal.reason || e; throw new ApiError('ออฟไลน์', 0); }
   if (r.status === 204) return null;
-  const contentType = r.headers.get('content-type') || '';
-  if (r.redirected && !contentType.includes('json')) {
+  if (r.type === 'opaqueredirect' || (r.status >= 300 && r.status < 400)) {
     throw new ApiError('เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง', 401);
   }
-  let body;
   try { body = await r.json(); }
-  catch { throw new ApiError('เซิร์ฟเวอร์ตอบกลับไม่ใช่ JSON กรุณาเข้าสู่ระบบใหม่', r.ok ? 502 : r.status); }
-  if (!r.ok) throw new ApiError(body.error || `ผิดพลาด ${r.status}`, r.status, body);
+  catch { throw new ApiError('เซิร์ฟเวอร์ตอบกลับในรูปแบบที่ไม่รองรับ', r.ok ? 502 : r.status); }
+  if (!r.ok) throw new ApiError(body?.error || `ผิดพลาด ${r.status}`, r.status, body);
   return body;
 }
 
@@ -170,6 +170,15 @@ export async function loadFromCache({ offline = false } = {}) {
     adopt({ ...boot, owner: cacheOwner(), syncedAt: await kvGet('bootstrapAt') }, raw);
     return true;
   } catch { return false; }
+}
+export function resetViewForUser() {
+  if (snapshot && snapshot.owner !== cacheOwner()) {
+    snapshot = null;
+    S.raw = null;
+    S.model = null;
+    S.partial = false;
+    S.lastSync = 0;
+  }
 }
 async function readTabs(tabs, signal) {
   const query = tabs === CORE_TABS ? '' : '?tabs=' + encodeURIComponent(tabs.join(','));
@@ -289,7 +298,7 @@ function affectedTabs(ops) {
 export function flush() {
   if (flushing) return flushing;
   const work = async () => {
-    if (S.paused || S.partial || !snapshot || (!S.online && !navigator.onLine)) return;
+    if (S.paused || S.partial || !snapshot || !S.online || !S.user?.email || S.user.email === '(ออฟไลน์)') return;
     const durable = await qAll();
     const previous = S.queue;
     S.queue = durable.sort((a, b) => a.at - b.at);
@@ -311,7 +320,7 @@ export function flush() {
             });
           } catch (e) {
             if (e.status === 0) S.online = false;
-            else if (e.status === 401 || e.status === 403) throw e;
+            else if (e.status === 401 || e.status === 403 || e.status === 429 || e.status >= 500) throw e;
             else for (const op of sending) { failed = true; op.error = e.message; await qPut(op); }
             break;
           }
@@ -359,7 +368,7 @@ export async function init() {
   }
   S.token = sessionStorage.getItem('idt') || '';
   await loadQueue();
-  window.addEventListener('online', () => { S.online = true; emit(); flush().catch(() => {}); });
+  window.addEventListener('online', () => { S.online = true; emit(); });
   window.addEventListener('offline', () => { S.online = false; emit(); });
 }
 export const setToken = t => { S.token = t; t ? sessionStorage.setItem('idt', t) : sessionStorage.removeItem('idt'); };
@@ -368,14 +377,15 @@ export async function logout() { setToken(''); S.user = null; if(S.health?.authM
 export async function clearCache() { await idb('kv', 'readwrite', s => {s.delete('bootstrap');s.delete(snapshotKey);return s.delete('bootstrapAt');}); snapshot = null; S.raw = null; S.model = null; }
 
 // ---------- photos (Drive proxy needs auth header -> blob URLs) ----------
-const photoCache = new Map();
-export async function photoUrl(fileId) {
+export async function photoUrl(fileId, signal) {
   if (!fileId) return '';
-  if (photoCache.has(fileId)) return photoCache.get(fileId);
   try {
-    const headers = S.health?.authMode === 'dev' ? { 'x-dev-user': localStorage.getItem('devUser') || 'dev@local' } : { authorization: `Bearer ${S.token}` };
-    const r = await fetch(`/api/photo/${encodeURIComponent(fileId)}`, { headers });
-    if (!r.ok) return '';
-    const u = URL.createObjectURL(await r.blob()); photoCache.set(fileId, u); return u;
+    const headers = {};
+    if (S.health?.authMode === 'dev') headers['x-dev-user'] = localStorage.getItem('devUser') || 'dev@local';
+    else if (S.token) headers.authorization = `Bearer ${S.token}`;
+    const r = await fetch(`/api/photo/${encodeURIComponent(fileId)}`, { headers, signal, redirect: 'error' });
+    if (!r.ok || !r.headers.get('content-type')?.startsWith('image/')) return '';
+    const blob = await r.blob();
+    return signal?.aborted ? '' : URL.createObjectURL(blob);
   } catch { return ''; }
 }

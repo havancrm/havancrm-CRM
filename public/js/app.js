@@ -1,5 +1,5 @@
 import { VERSION } from './version.js';
-import { S, init, whoami, setToken, loadFromCache, refresh, flush, subscribe, loadGoogleScript, ApiError, pendingCount, cancelSync, resumeSync, logout } from './data.js';
+import { S, init, whoami, setToken, loadFromCache, resetViewForUser, refresh, flush, subscribe, loadGoogleScript, pendingCount, cancelSync, resumeSync } from './data.js';
 import { esc, icon, toast } from './ui.js';
 
 const routes = [];
@@ -22,6 +22,7 @@ const NAV = [['home', '#/', 'home', 'หน้าหลัก'], ['customers', '
 const $ = s => document.querySelector(s);
 const pageCache = {};
 const scrollMem = new Map();
+history.scrollRestoration = 'manual';
 let current = { hash: '', cleanup: null };
 let forward = false;
 let renderEpoch = 0;
@@ -32,7 +33,7 @@ export function parseHash() {
   const [path, qs] = h.split('?');
   return { path: path || '/', query: Object.fromEntries(new URLSearchParams(qs || '')), raw: h };
 }
-export const go = (h, { replace = false } = {}) => { forward = true; if (replace) location.replace(h); else location.hash = h; };
+export const go = (h, { replace = false } = {}) => { if (location.hash === h) return; forward = true; if (replace) location.replace(h); else location.hash = h; };
 export const back = fallback => { if (history.length > 1) history.back(); else go(fallback || '#/'); };
 
 function syncAppIcon(){
@@ -62,13 +63,13 @@ function paintHeader(title, top) {
 }
 export const setTitle = t => { document.title = `${t} · CRM`; };
 
-async function render() {
+async function render(previousHash = current.hash) {
   const epoch = ++renderEpoch;
   const { path, query, raw } = parseHash();
   let route, m;
   for (const r of routes) { m = r.re.exec(path); if (m) { route = r; break; } }
   if (current.cleanup) { try { current.cleanup(); } catch {} current.cleanup = null; }
-  if (current.hash) scrollMem.set(current.hash, scrollY);
+  if (previousHash) scrollMem.set(previousHash, scrollY);
   current.hash = raw;
   paintShell(route);
   // fresh container each render: drops every listener the previous page attached (no stacked handlers)
@@ -89,7 +90,6 @@ async function render() {
     if (out.after) current.cleanup = out.after(view) || null;
   } catch (e) {
     if (epoch !== renderEpoch) return;
-    console.error(e);
     view.innerHTML = `<div class="banner bad">เปิดหน้านี้ไม่สำเร็จ: ${esc(e.message)}</div>`;
   }
   const y = !forward ? scrollMem.get(raw) : 0; forward = false;
@@ -104,11 +104,14 @@ document.addEventListener('click', e => {
     start();
     return;
   }
-  const a = e.target.closest('a[href^="#/"]'); if (a) forward = true;
+  const a = e.target.closest('a[href^="#/"]'); if (a && a.hash !== location.hash) forward = true;
   const g = e.target.closest('[data-go]'); if (g && !e.defaultPrevented) { e.preventDefault(); go(g.dataset.go); }
   if (e.target.closest('[data-back]')) { e.preventDefault(); back(); }
 });
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', event => {
+  const previousHash = event.oldURL ? new URL(event.oldURL).hash.slice(1) || '/' : undefined;
+  render(previousHash);
+});
 
 // Re-render on data changes, but never while the user is typing or a sheet is open (checked when the
 // timer FIRES, not when it was scheduled). A deferred refresh is applied as soon as the user is done.
@@ -159,11 +162,13 @@ async function start() {
   try {
     if (S.health.authMode === 'google' && !S.token) return showLogin();
     await whoami();
+    resetViewForUser();
   } catch (e) {
     if (e.status === 401) { setToken(''); return showLogin(e.message); }
     if (e.status === 403) { setToken(''); return showLogin(e.message); }
     if (e.status === 0 && await loadFromCache({ offline: true })) { S.user = { email: '(ออฟไลน์)', role: '', isAdmin: false }; } else return showLogin(e.message);
   }
+  $('#login').classList.add('hide');
   const cached = !!S.model || await loadFromCache();
   if (cached) render();
   try {
@@ -171,7 +176,10 @@ async function start() {
     await refresh({ quiet: cached, staged: !cached });
   } catch (e) {
     if (e.status === 401 || e.status === 403) { setToken(''); return showLogin(e.message); }
-    if (!cached && !S.model) { $('#view').innerHTML = `<div class="banner bad">โหลดข้อมูลไม่สำเร็จ: ${esc(e.message)}<br><button class="btn sm" style="margin-top:8px" onclick="location.reload()">ลองใหม่</button></div>`; return; }
+    if (!cached || S.partial) {
+      $('#view').innerHTML = `<div class="banner bad">โหลดข้อมูลไม่สำเร็จ: ${esc(e.message)}<br><button class="btn sm" style="margin-top:8px" data-resume-sync>ลองใหม่</button></div>`;
+      return;
+    }
   }
   flushRender();
   flush().catch(e => { if (e.status === 401 || e.status === 403) showLogin('เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง (งานที่ค้างจะไม่หาย)'); });
@@ -179,8 +187,10 @@ async function start() {
   if (!visibilityBound) {
     visibilityBound = true;
     window.addEventListener('online', async () => {
-      if (S.user?.email !== '(ออฟไลน์)') return;
-      try { await whoami(); await refresh({quiet:true}); render(); }
+      try {
+        if (S.user?.email === '(ออฟไลน์)') await start();
+        else await flush();
+      }
       catch (e) { if(e.status===401||e.status===403){setToken('');showLogin(e.message);} }
     });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - S.lastSync > 10 * 60000) refresh({ quiet: true }).catch(() => {}); });

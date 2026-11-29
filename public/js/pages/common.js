@@ -23,8 +23,10 @@ export function billLinesHtml(m, no) {
   return `<div class="list">${lines.map(l => {
     const lg = !l.inRegistry ? D.resolveLegacy(m, l.code, l.name) : null;
     const note = !l.inRegistry ? `<span class="badge gray">ไม่อยู่ในทะเบียนปัจจุบัน</span>${lg?.ok ? ` <span class="badge">คู่เดิม ✓</span>` : ''}` : '';
+    const registeredName = l.inRegistry ? m.prodByCode.get(l.code)?.name : '';
+    const registry = registeredName && registeredName !== l.name ? `<div class="s">ชื่อทะเบียน ${esc(registeredName)}</div>` : '';
     return `<div class="li" style="cursor:default"><div class="grow"><div class="t" style="font-weight:500">${esc(l.name)}</div>
-      <div class="s">${l.inRegistry && l.code ? esc(l.code) + ' · ' : ''}${D.num(l.qty)} × ${D.money(l.price)} ${note}</div></div><div class="r num b">${D.money(l.amount)}</div></div>`;
+      ${registry}<div class="s">${l.inRegistry && l.code ? esc(l.code) + ' · ' : ''}${D.num(l.qty)} × ${D.money(l.price)} ${note}</div></div><div class="r num b">${D.money(l.amount)}</div></div>`;
   }).join('')}</div>`;
 }
 
@@ -57,11 +59,19 @@ export function openProduct(m, code) {
     <div class="sec">ลูกค้าที่ซื้อล่าสุด</div><div class="list">${top.map(([id, d]) => `<a class="li" href="#/c/${encodeURIComponent(id)}" data-close style="color:inherit"><div class="grow ell">${esc(D.custName(m, id))}</div><div class="xs faint">${fmtDate(d)}</div></a>`).join('') || '<div class="empty">ยังไม่มีผู้ซื้อ</div>'}</div>`);
 }
 
-export function pager(items, render, { size = 50, id = 'pg' } = {}) {
+export function pager(items, render, { size = 50, shown = size, id = 'pg' } = {}) {
   // returns html for first page + a "show more" button that the caller wires with bindPager()
-  return `<div id="${id}-list">${items.slice(0, size).map(render).join('')}</div>${items.length > size ? `<button class="btn line block" style="margin-top:10px" id="${id}-more">แสดงเพิ่ม (${items.length - size})</button>` : ''}`;
+  return `<div id="${id}-list">${items.slice(0, shown).map(render).join('')}</div>${items.length > shown ? `<button class="btn line block" style="margin-top:10px" id="${id}-more">แสดงเพิ่ม (${items.length - shown})</button>` : ''}`;
 }
-export function bindPager(root, items, render, { size = 50, id = 'pg' } = {}) {
-  let shown = size; const btn = root.querySelector(`#${id}-more`); if (!btn) return;
-  btn.onclick = () => { const next = items.slice(shown, shown + size); shown += size; root.querySelector(`#${id}-list`).insertAdjacentHTML('beforeend', next.map(render).join('')); if (shown >= items.length) btn.remove(); else btn.textContent = `แสดงเพิ่ม (${items.length - shown})`; };
+export function bindPager(root, items, render, { size = 50, shown = size, id = 'pg', onAdvance } = {}) {
+  const btn = root.querySelector(`#${id}-more`);
+  if (!btn) return;
+  btn.onclick = () => {
+    const next = items.slice(shown, shown + size);
+    shown += next.length;
+    root.querySelector(`#${id}-list`).insertAdjacentHTML('beforeend', next.map(render).join(''));
+    onAdvance?.(shown);
+    if (shown >= items.length) btn.remove();
+    else btn.textContent = `แสดงเพิ่ม (${items.length - shown})`;
+  };
 }

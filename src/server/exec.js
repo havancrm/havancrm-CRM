@@ -36,7 +36,7 @@ export async function execOp(store, op, ctx) {
   }
   // Photo upload (Drive) happens before expansion so the row carries the file id.
   let ex2 = ex;
-  // order number taken by a different shop on another device -> allocate the next free number
+  // A device may choose a number another device already used for a new order.
   let renamedFrom = '';
   if (op.type === 'order.save') {
     const [nos, cids, ids] = await Promise.all([store.column('orders', 'no'), store.column('orders', 'customerId'),store.column('orders','opId')]);
@@ -47,7 +47,7 @@ export async function execOp(store, op, ctx) {
       ex2=expandOp(op,ctx);
     }
     const i = nos.indexOf(String(op.payload.order.no));
-    if (i >= 0 && cids[i] !== String(op.payload.order.customerId)) {
+    if (i >= 0 && (cids[i] !== String(op.payload.order.customerId) || (op.payload.isNew === true && ids[i] !== op.opId))) {
       const m = /^(\d{2})(\d{6})$/.exec(String(op.payload.order.no)); let n = m ? +m[1] : 0; let cand;
       do { n++; cand = m ? `${String(n).padStart(2, '0')}${m[2]}` : `${op.payload.order.no}-${n}`; } while (nos.includes(cand));
       renamedFrom = op.payload.order.no;
@@ -144,6 +144,9 @@ export async function execOp(store, op, ctx) {
         if (n) {
           const before = await store.getRow(m.tab, n);
           if (before.opId === m.row.opId && m.row.opId) break;
+          if (m.createOnly || (m.guard && before[m.guard.col] !== String(m.guard.val))) {
+            throw new OpError('เลขออเดอร์นี้ถูกใช้แล้ว กรุณาส่งงานอีกครั้ง', 'order_no_conflict');
+          }
           const patch = { ...m.row };
           for (const k of m.keepOnUpdate || []) delete patch[k];
           await store.updateRow(m.tab, n, patch);

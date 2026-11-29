@@ -11,6 +11,13 @@ test('dates use Bangkok calendar day', () => {
   assert.equal(D.nowIso(Date.parse('2026-11-26T05:00:00Z')), '2026-11-26T12:00:00+07:00');
 });
 
+test('legacy order date serials render as normal dates and leave the raw rows intact', () => {
+  const orders = [{ no: 'A', date: '46321' }, { no: 'B', date: 46340 }, { no: 'C', date: '2026-11-27' }];
+  const m = D.buildModel({ orders }, NOW);
+  assert.deepEqual(m.orders.map(order => order.date), ['2026-10-26', '2026-11-14', '2026-11-27']);
+  assert.deepEqual(m.raw.orders.map(order => order.date), ['46321', 46340, '2026-11-27']);
+});
+
 test('sales = SUM(bill_items.amount); VAT is never added on top', () => {
   const m = model();
   const raw = m.raw.bill_items.reduce((s, i) => s + D.num(i.amount), 0);

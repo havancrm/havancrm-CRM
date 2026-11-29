@@ -169,6 +169,27 @@ test('order.save: draft -> edit lines -> confirm; items replaced not duplicated;
   assert.equal(neg.body.results[0].status, 'error');
 });
 
+test('a second new order for the same customer and date gets its own number and lines', async () => {
+  fresh();
+  const order = { no: '01271169', customerId: '57900', date: '2026-11-27', status: 'ร่าง' };
+  const save = (id, qty) => ops({
+    type: 'order.save',
+    opId: id,
+    payload: { isNew: true, order, lines: [{ code: '4012', name: 'แชมพูออยล์', qty, price: 115 }] },
+  });
+  const first = (await save(opId(), 2)).body.results[0];
+  const secondId = opId();
+  const second = (await save(secondId, 3)).body.results[0];
+  assert.equal(first.status, 'ok');
+  assert.equal(second.status, 'ok');
+  assert.notEqual(first.no, second.no);
+  assert.equal((await save(secondId, 3)).body.results[0].status, 'duplicate');
+  const data = await raw();
+  assert.equal(data.order_items.filter(row => row.orderNo === first.no).length, 1);
+  assert.equal(data.order_items.find(row => row.orderNo === first.no).qty, '2');
+  assert.equal(data.order_items.find(row => row.orderNo === second.no).qty, '3');
+});
+
 test('settings / labels / import need admin role', async () => {
   fresh();
   const s = await call('/api/ops', { method: 'POST', user: 'sales@local', body: { ops: [{ type: 'settings.save', dataset:'preview-memory', opId: opId(), payload: { data: { lateDays: 120 } } }] } });

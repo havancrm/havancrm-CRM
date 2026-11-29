@@ -225,7 +225,7 @@ function buildMutations(op, ctx) {
         return { orderNo: o.no, line: String(i + 1), code: str(l.code), name: str(l.name), qty: String(qty), price: String(price), unit: str(l.unit), amount: String(Math.round(qty * price * 100) / 100) };
       });
       if (status === ORDER_ST.pending) need(lines.length > 0 && lines.some(l => num(l.qty) > 0), 'ออเดอร์ที่ยืนยันต้องมีสินค้า');
-      M.push({ tab: 'orders', op: 'upsert', key: { col: 'no', val: o.no }, guard: { col: 'customerId', val: o.customerId, code: 'order_no_conflict' }, row: { no: o.no, date: str(o.date) || todayStr(ctx.now), customerId: o.customerId, paymentTerm: str(o.paymentTerm), vatMode: str(o.vatMode) || 'NONE', status, billNo: str(o.billNo), note: str(o.note), createdBy: by, createdAt:ts, opId: oid, updatedAt: ts }, keepOnUpdate: ['createdBy','createdAt'], log: true });
+      M.push({ tab: 'orders', op: 'upsert', key: { col: 'no', val: o.no }, createOnly: p.isNew === true, guard: { col: 'customerId', val: o.customerId, code: 'order_no_conflict' }, row: { no: o.no, date: str(o.date) || todayStr(ctx.now), customerId: o.customerId, paymentTerm: str(o.paymentTerm), vatMode: str(o.vatMode) || 'NONE', status, billNo: str(o.billNo), note: str(o.note), createdBy: by, createdAt:ts, opId: oid, updatedAt: ts }, keepOnUpdate: ['date','createdBy','createdAt'], log: true });
       M.push({ tab: 'order_items', op: 'replace', key: { col: 'orderNo', val: o.no }, rows: lines });
       if (status === ORDER_ST.pending) M.push(act('รับออเดอร์', o.customerId, { refType: 'order', refId: o.no, note: o.no }));
       dedupe.tab = 'orders'; dedupe.id = oid;

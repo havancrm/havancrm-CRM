@@ -10,7 +10,7 @@ import { rowsToObjects } from '../../public/js/shared/schema.js';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const OUT = path.resolve('test/e2e/out'); fs.mkdirSync(OUT, { recursive: true });
-const PORT = 8799;
+const PORT = Number(process.env.CRM_E2E_PORT || 8799);
 const BASE = process.env.BASE || `http://127.0.0.1:${PORT}`;
 const results = [];
 let server;
@@ -55,7 +55,11 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
   browser = await chromium.launch();
   ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, geolocation: { latitude: 13.7563, longitude: 100.5018 }, permissions: ['geolocation'], acceptDownloads: true });
   page = await ctx.newPage(); page.setDefaultTimeout(9000);
-  page.on('console', m => { if (m.type() === 'error' && !m.text().includes('ERR_INTERNET_DISCONNECTED')) consoleErrors.push(m.text()); });
+  page.on('console', m => {
+    if (m.type() === 'error' && !m.text().includes('ERR_INTERNET_DISCONNECTED')) {
+      consoleErrors.push(`${m.text()} [${m.location().url}]`);
+    }
+  });
   page.on('pageerror', e => consoleErrors.push('pageerror: ' + e.message));
   page.on('dialog', d => d.accept());
 
@@ -96,8 +100,10 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
       const t = await page.locator('#cnt').innerText(); const exp = D.customerCounts(M0)[key]; ok(t.startsWith(String(exp)), `${key}: ${t} != ${exp}`);
     }
   });
-  await step('labels are 2 columns, counts from customer_labels, tap filters customers', async () => {
-    await go('#/'); const cols = await page.locator('.lg').evaluate(e => getComputedStyle(e).gridTemplateColumns.split(' ').length); ok(cols === 2, 'labels grid cols ' + cols);
+  await step('label shortcuts scroll horizontally and show matching customers', async () => {
+    await go('#/');
+    const rail = await page.locator('.lg').evaluate(e => ({ overflow: getComputedStyle(e).overflowX, scrollable: e.scrollWidth > e.clientWidth }));
+    ok(rail.overflow === 'auto' && rail.scrollable, 'label shortcuts do not scroll');
     const first = page.locator('.hlr').first(); const name = await first.locator('span').first().innerText(); const n = +(await first.locator('b').innerText());
     const exp = new Set(M0.raw.customer_labels.filter(l => l.label === name).map(l => l.customerId)).size; ok(n === exp, `label count ${n} != ${exp}`);
     await first.click(); await page.waitForSelector('#cnt'); await sleep(200); const t = await page.locator('#cnt').innerText();
@@ -148,6 +154,22 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
   await step('back button returns through history and keeps bottom nav', async () => {
     await go('#/customers'); await go(`#/c/${CID}`); await page.locator('[data-back]').click(); await sleep(300); ok(page.url().endsWith('#/customers'), page.url());
     ok(await page.locator('#nav').isVisible(), 'nav hidden');
+  });
+  await step('back restores the typed search, expanded results and scroll position', async () => {
+    await go('#/customers');
+    const term = 'ร้านทดสอบ';
+    await page.fill('#cq', term);
+    await page.locator('#cl-more').click();
+    const row = page.locator('#cl-list .cr').nth(60);
+    const target = await row.getAttribute('data-go');
+    await row.evaluate(element => element.scrollIntoView({ block: 'center' }));
+    const before = await page.evaluate(() => scrollY);
+    ok(before > 1000, 'search result did not require scrolling');
+    await row.click();
+    await page.waitForURL(url => url.hash === target);
+    await page.locator('[data-back]').click();
+    await page.waitForFunction(y => Math.abs(scrollY - y) <= 2, before);
+    ok(await page.locator('#cq').inputValue() === term && await row.count() === 1, 'search or expanded results lost');
   });
   await step('customer list: search and status chips work', async () => {
     await go('#/customers'); const c = M0.customers[10]; await page.fill('#cq', c.name); await sleep(400);
@@ -558,6 +580,50 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
     await go(`#/c/${CID}?tab=visits`).catch(() => {}); ok((await view().innerText()).includes(N), 'optimistic row missing');
     await ctx.setOffline(false); await page.evaluate(() => window.dispatchEvent(new Event('online'))); const v = await until(async () => { const x = (await raw()).field_events.filter(v => v.note === N); return x.length && x; }, 10000); ok(v.length === 1, 'rows ' + v.length);
     await sleep(1200); ok((await raw()).field_events.filter(v => v.note === N).length === 1, 'duplicated after sync');
+  });
+  await step('an Access redirect is treated as an expired session and retried by navigation', async () => {
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    try {
+      const tab = await context.newPage();
+      let redirects = 0;
+      await tab.route('**/api/health', async route => {
+        if (redirects++) return route.continue();
+        return route.fulfill({ status: 302, headers: { location: BASE + '/mock-access-login' } });
+      });
+      await tab.goto(BASE + '/');
+      await tab.getByText('เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง').waitFor();
+      await tab.getByRole('button', { name: 'เข้าสู่ระบบอีกครั้ง' }).click();
+      await tab.waitForURL(url => url.searchParams.get('login') === 'retry');
+      await tab.waitForSelector('.hstat');
+      ok(redirects === 2, 'retry did not make a new health request');
+    } finally {
+      await context.close();
+    }
+  });
+  await step('a transient sync failure preserves the operation until the next successful attempt', async () => {
+    const note = 'e2e transient ' + Date.now();
+    let attempts = 0;
+    const reply = route => ++attempts === 1
+      ? route.fulfill({ status: 503, json: { error: 'retry later' } })
+      : route.continue();
+    await page.route('**/api/ops', reply);
+    try {
+      await go('#/c/' + CID);
+      await page.locator('[data-act="note"]').click();
+      await page.locator('#vk [data-k="note"]').click();
+      await page.fill('#vn', note);
+      await page.click('#vs');
+      await page.waitForFunction(text => {
+        const state = window.__crm.S;
+        return !state.sending && state.queue.some(op => op.payload.note === text && !op.error);
+      }, note);
+      ok(attempts === 1, 'temporary error retried in a loop');
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      ok(await until(async () => (await raw()).field_events.filter(row => row.note === note).length === 1), 'retained note did not sync');
+      await page.waitForFunction(text => !window.__crm.S.queue.some(op => op.payload.note === text), note);
+    } finally {
+      await page.unroute('**/api/ops', reply);
+    }
   });
   await step('note can be edited and removed from the customer timeline with a retained history row', async () => {
     const activity = (await raw()).field_events.find(a => a.customerId === CID && a.note.startsWith('e2e-offline-'));

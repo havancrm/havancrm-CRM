@@ -1,31 +1,26 @@
-# เตรียม Preview และเปิดใช้งาน HAVAN CRM
+# เผยแพร่ HAVAN CRM และย้อนกลับเวอร์ชัน
 
-ปลายทางคือ Worker `crm` ในบัญชี Cloudflare `23283e64a0ba58956dcd51b07ce19753` บน Workers Free และใช้ชีต `CRM` ที่กำหนดใน `wrangler.jsonc`
+Production ใช้ Cloudflare Worker `crm` และ Cloudflare Access ที่ [crm.havan-crm.workers.dev](https://crm.havan-crm.workers.dev) Worker ต่อ Apps Script Bridge ไปยัง Google Sheets CRM เดิม โครงสร้างอยู่ใน `public/js/shared/schema.js` จำนวน 14 ชีต 141 คอลัมน์
 
-## เตรียม Google Login และการเข้าถึงชีต
-
-1. ใช้ Google Cloud project ของ HAVAN และเปิด Google Sheets API เปิด Google Drive API ถ้าจะใช้รูปหน้าร้าน
-2. ตั้ง OAuth Web Client และเพิ่ม Authorized JavaScript origins สำหรับ `https://crm.havan-crm.workers.dev` และ URL ของ Preview ที่จะทดสอบ นำ Client ID ไปตั้งในตัวแปร `GOOGLE_CLIENT_ID` ของ Worker CRM
-3. ให้ service account ของ CRM มีสิทธิ์ Editor ในชีต `CRM` เก็บอีเมลและคีย์ไว้ใน Worker bindings ชื่อ `GOOGLE_SA_EMAIL` และ `GOOGLE_SA_KEY` แบบ Secret
-4. ตั้ง `DRIVE_FOLDER_ID` เป็น ID โฟลเดอร์ใน Shared Drive ที่ service account บันทึกไฟล์ได้ เพื่อเปิดใช้รูปถ่าย ถ้ายังไม่ได้ตั้งค่า แอปจะแจ้งในรายการซิงก์ว่ารูปยังส่งไม่สำเร็จ
-5. ตรวจบัญชีผู้รับงานในแท็บ `ACCESS` ให้เป็นบัญชีที่เปิดใช้จริง ตรวจสิทธิ์ผู้ดูแลจากคอลัมน์ `role`
-
-## ตรวจและขึ้น Preview
+## ตรวจและสร้างชุดเผยแพร่
 
 ```sh
 npm ci
 npx playwright install --with-deps chromium
 npm run check
 npm run deploy -- --dry-run
-npm run preview
 ```
 
-ใช้ Version URL ที่ Wrangler คืนให้จากคำสั่ง Preview ตรวจการเข้าสู่ระบบบนมือถือจริง สถานะ `sheets/google` ที่ `/api/health` และเวอร์ชันเดียวกับหน้าตั้งค่า ตรวจหัวคอลัมน์ 18 แท็บ และเทียบยอดขายอย่างน้อยทั้งเดือนปัจจุบันและทั้งหมดกับผลรวมรายการในบิล
+`npm run check` ระบุเวอร์ชันจาก commit และรัน unit กับ E2E ใน Worker แบบ memory การทดสอบที่ต้องบันทึกข้อมูลให้ใช้ memory และ fixture ของชุดทดสอบ ตรวจว่า `wrangler.jsonc` ยังชี้ CRM เดิม ใช้ `DATA_MODE=apps-script` และ `AUTH_MODE=access` สำหรับ Production
 
-Version URL ใช้การเชื่อมต่อฐานที่กำหนดใน Worker เวอร์ชันนั้น หากชี้ชีตจริง ให้ตรวจแบบอ่านอย่างเดียวจนกว่าจะมีรายการงานจริงที่อนุมัติให้ใช้ตรวจรับการบันทึก ทดสอบเขียนอัตโนมัติด้วยหน่วยความจำหรือสำเนาข้อมูลแยกจากชีตจริง
+เปิด Cloudflare Workers Builds ของ Worker `crm` แล้วสั่ง build ด้วย SHA แบบเต็มของ commit ที่ผ่านการตรวจ ค่า branch ของ trigger อัตโนมัติอาจต่างจากสาขาที่กำลังพัฒนา การสั่ง build ด้วย SHA ระบุแหล่งโค้ดได้ชัดเจน อ่าน Build Logs จนเห็น SHA ที่ checkout, เวอร์ชันหลัง stamp, ผล unit tests และ Worker Version ID
 
-## เปิด Production หลังผ่านการตรวจรับ
+## ตรวจรับ Production
 
-ใช้ Workers Free และตั้งให้เวอร์ชันที่ผ่าน Preview รับทราฟฟิกทั้งหมดของ Worker `crm` ตรวจซ้ำที่ [HAVAN CRM](https://crm.havan-crm.workers.dev) และ `/api/health` ตรวจ Google Login, การอ่านชีต CRM, การส่งงาน และยอดขาย พร้อมบันทึก commit SHA, app version และ Cloudflare version ID
+ตรวจ Deployment ที่ใช้งานจริงใน Cloudflare และบันทึก Build ID, Deployment ID, Worker Version ID, เวอร์ชันแอป และ commit จากนั้นตรวจหน้า [CRM](https://crm.havan-crm.workers.dev) ผ่านบัญชี Cloudflare Access ที่มีสิทธิ์ในแท็บ ACCESS ตรวจเวอร์ชันและ dataset จาก `/api/health` และรันตรวจโครงสร้างจากหน้าตั้งค่าแบบอ่านอย่างเดียว
 
-GitHub Actions `Deploy` เป็น workflow แบบสั่งด้วยตนเองและต้องมีสิทธิ์ Cloudflare ที่ตั้งค่าไว้ใน repository ก่อนใช้งาน ตัว build จะ stamp เวอร์ชันจาก SHA ของ source checkout เดียวกันลงใน HTML, service worker และ `/api/health`
+เทียบยอดขายและจำนวนร้านจากหน้าแรกกับชีต CRM เดิม ตรวจค้นหา เปิดร้าน ย้อนกลับ ประวัติซื้อ และประวัติออเดอร์ การทดสอบบันทึกให้ใช้ชุดจำลอง เว้นแต่มีงานจริงที่ระบุให้ใช้ตรวจรับ
+
+## ย้อนกลับเวอร์ชัน
+
+เปิด **Workers & Pages → crm → Deployments** เลือก Worker Version ID ที่บันทึกไว้ก่อนเผยแพร่ แล้วปรับให้รับทราฟฟิก 100% ตรวจชื่อ Worker และเวอร์ชันที่หน้าจริงซ้ำ การย้อน Worker ไม่ย้อนข้อมูลใน Google Sheets งานค้างใน IndexedDB ให้คงไว้จนตรวจสถานะจากเมนูซิงก์ได้

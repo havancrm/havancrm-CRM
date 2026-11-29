@@ -111,7 +111,23 @@ function overview(m, c, st, hasGps) {
         };
       };
       root.querySelector('[data-act="geo2"]')?.addEventListener('click', () => geoPhotoSheet(c.id));
-      if (fileIds.length) photoUrl(fileIds[fileIds.length - 1]).then(u => { const el = root.querySelector('#sp'); if (el) el.innerHTML = u ? `<img src="${u}" alt="รูปหน้าร้าน">` : 'โหลดรูปไม่สำเร็จ'; });
+      if (fileIds.length) {
+        const controller = new AbortController();
+        let photo = '';
+        photoUrl(fileIds.at(-1), controller.signal).then(url => {
+          if (controller.signal.aborted) {
+            if (url) URL.revokeObjectURL(url);
+            return;
+          }
+          photo = url;
+          const el = root.querySelector('#sp');
+          if (el) el.innerHTML = url ? `<img src="${url}" alt="รูปหน้าร้าน">` : 'โหลดรูปไม่สำเร็จ';
+        });
+        return () => {
+          controller.abort();
+          if (photo) URL.revokeObjectURL(photo);
+        };
+      }
     },
   };
 }

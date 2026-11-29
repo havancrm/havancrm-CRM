@@ -31,8 +31,13 @@ export default function customers({ m, query }) {
         if (label) rows = rows.filter(c => D.custLabels(m, c.id).includes(label));
         if (!term) { const ranks=new Map(rows.map(c=>{const st=D.customerStats(m,c.id);return [c.id,st.status==='closed'?1e9:st.eligible?st.dueDiff:1e8];})); rows=[...rows].sort((a,b)=>ranks.get(a.id)-ranks.get(b.id)||String(a.name).localeCompare(String(b.name),'th')); }
         cntEl.textContent = `${rows.length} ร้าน${term ? '' : ' · เรียงตามความเร่งด่วน'}`;
-        list.innerHTML = rows.length ? `<div class="stack">${pager(rows, c => custRow(m, c), { id: 'cl' })}</div>` : emptyMsg('ไม่พบลูกค้า');
-        bindPager(list, rows, c => custRow(m, c), { id: 'cl' });
+        const paging = {
+          id: 'cl',
+          shown: history.state?.customerRows || 50,
+          onAdvance: customerRows => history.replaceState({ ...history.state, customerRows }, ''),
+        };
+        list.innerHTML = rows.length ? `<div class="stack">${pager(rows, c => custRow(m, c), paging)}</div>` : emptyMsg('ไม่พบลูกค้า');
+        bindPager(list, rows, c => custRow(m, c), paging);
       };
       root.querySelector('#addlabel')?.addEventListener('click',()=>{
         const modal=sheet(`<h3>เพิ่มป้ายกำกับ</h3><label class="field"><span>ชื่อป้าย</span><input class="inp" id="newlabel" maxlength="80" placeholder="ระบุชื่อป้าย"></label><label class="field"><span>เลือกลูกค้าที่จะใช้ป้ายนี้</span><input class="inp" type="search" id="findlabelcust" placeholder="ค้นหาชื่อ รหัส เบอร์"></label><div id="labelcusts" class="list"></div><button id="savelabel" class="btn grad block">บันทึก</button>`);
