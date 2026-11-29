@@ -18,7 +18,7 @@ function db() {
   if (dbp) return dbp;
   dbp = new Promise(res => {
     try {
-      const r = indexedDB.open('havan-crm', 1);
+      const r = indexedDB.open('havan-crm-' + encodeURIComponent(S.health?.dataset || 'legacy'), 1);
       r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('queue', { keyPath: 'opId' }); };
       r.onsuccess = () => res(r.result); r.onerror = () => res(null); r.onblocked = () => res(null);
     } catch { res(null); }
@@ -60,7 +60,7 @@ function normalize(boot) {
     if (!chk.ok) issues.push(chk);
     raw[tab] = rowsToObjects(vr.values);
   }
-  for (const t of CORE_TABS) if (!raw[t]) raw[t] = [];
+  for (const t of CORE_TABS) if (!raw[t]) issues.push({tab:t,missing:['ทั้งชีท'],ok:false});
   return { raw, issues };
 }
 export function rebuild() {
@@ -79,7 +79,7 @@ const DAYMS = 86400000;
 export async function loadFromCache() {
   const txt = await kvGet('bootstrap');
   if (!txt) return false;
-  try { const { raw, issues } = normalize(JSON.parse(txt)); S.raw = raw; S.schemaIssues = issues; S.lastSync = (await kvGet('bootstrapAt')) || 0; rebuild(); return true; } catch { return false; }
+  try { const { raw, issues } = normalize(JSON.parse(txt)); if (issues.length) return false; S.raw = raw; S.schemaIssues = issues; S.lastSync = (await kvGet('bootstrapAt')) || 0; rebuild(); return true; } catch { return false; }
 }
 export async function refresh({ quiet = false } = {}) {
   if (S.syncing) return;
@@ -89,19 +89,23 @@ export async function refresh({ quiet = false } = {}) {
     if (!r.ok) { const b = await r.json().catch(() => ({})); throw new ApiError(b.error || `ผิดพลาด ${r.status}`, r.status, b); }
     const txt = await r.text();
     const { raw, issues } = normalize(JSON.parse(txt));
+    if (issues.length) throw new ApiError('โครงสร้างฐานข้อมูลไม่ครบ กรุณาตรวจ Data Mapping', 409, {issues});
+    if (S.health?.mode === 'sheets' && JSON.parse(txt).spreadsheetId !== S.health.dataset) throw new ApiError('ฐานข้อมูลไม่ตรงกับที่ตั้งค่า', 409);
     S.raw = raw; S.schemaIssues = issues; S.lastSync = Date.now();
     kvSet('bootstrap', txt).catch(() => {}); kvSet('bootstrapAt', S.lastSync).catch(() => {});
     S.online = true; rebuild();
   } catch (e) {
     if (e.status === 401 || e.status === 403) throw e;
+    if (e.status === 409) throw e;
     S.online = false; if (!quiet && !S.raw) throw e;
   } finally { S.syncing = false; emit(); }
 }
 
 // ---------- queue ----------
-export async function loadQueue() { S.queue = (await qAll()).sort((a, b) => a.at - b.at); S.failed = S.queue.filter(o => o.error); }
+export async function loadQueue() { S.queue = (await qAll()).sort((a, b) => a.at - b.at); for (const o of S.queue) if (o.dataset !== S.health?.dataset) o.error = 'งานจากฐานเดิม ต้องตรวจสอบก่อนย้าย'; S.failed = S.queue.filter(o => o.error); }
 export async function enqueue(type, payload) {
-  const op = { opId: uuid(), type, payload, at: Date.now() };
+  const op = { opId: uuid(), type, payload, at: Date.now(), dataset: S.health?.dataset };
+  if (!op.dataset) throw new ApiError('ยังไม่ได้ยืนยันฐานข้อมูล', 409);
   await expandOp(op, { now: op.at, user: S.user?.email || '', deviceId: S.deviceId });   // validate now (throws OpError -> shown to user)
   await qPut(op); S.queue.push(op); rebuild();
   flush().catch(() => {});
@@ -114,7 +118,7 @@ export function flush() {
     await null;                         // never let the body finish before `flushing` is assigned
     try {
       while (true) {
-        const todo = S.queue.filter(o => !o.error).slice(0, 3);   // server cap is 4 ops/request (Cloudflare Free subrequest limit)
+        const todo = S.queue.filter(o => !o.error && o.dataset === S.health?.dataset).slice(0, 3);   // server cap is 4 ops/request (Cloudflare Free subrequest limit)
         if (!todo.length || (!S.online && !navigator.onLine)) break;
         let res;
         try { res = await api('/api/ops', { method: 'POST', body: { deviceId: S.deviceId, ops: todo } }); S.online = true; }
@@ -148,9 +152,9 @@ export function loadGoogleScript() {
 }
 export async function init() {
   S.deviceId = localStorage.getItem('deviceId') || (() => { const d = uuid().slice(0, 8); localStorage.setItem('deviceId', d); return d; })();
-  try { S.health = await api('/api/health'); try { localStorage.setItem('health', JSON.stringify(S.health)); } catch {} }
+  try { S.health = await api('/api/health'); try { localStorage.setItem('crm-health-v2', JSON.stringify(S.health)); } catch {} }
   catch (e) {                                   // offline start: reuse the last known server settings
-    let h = null; try { h = JSON.parse(localStorage.getItem('health') || 'null'); } catch {}
+    let h = null; try { h = JSON.parse(localStorage.getItem('crm-health-v2') || 'null'); } catch {}
     if (!h || e.status !== 0) throw e; S.health = h; S.online = false;
   }
   S.token = sessionStorage.getItem('idt') || '';
