@@ -1,6 +1,6 @@
 import * as D from '../shared/domain.js';
 import { esc, icon, fmtDate, debounce, sheet } from '../ui.js';
-import { custRow, emptyMsg, pager, bindPager } from './common.js';
+import { emptyMsg, pager, bindPager } from './common.js';
 
 const ST = { 'ร่าง': ['ร่าง', 'warn'], 'รอส่ง': ['รอส่ง', 'warn'], 'ส่งแล้ว': ['ส่งแล้ว', 'ok'], 'ยกเลิก': ['ยกเลิก', 'gray'] };
 

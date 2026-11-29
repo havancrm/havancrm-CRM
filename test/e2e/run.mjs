@@ -450,6 +450,21 @@ async function shot(n) { await page.screenshot({ path: `${OUT}/${n}.png`, fullPa
     await go('#/map?f=all'); const withGps = M0.customers.filter(D.hasGps).length + 1; await page.locator('#loc').click(); await sleep(700);
     const links = await page.locator('#ml a[href*="destination="]').count(); ok(links > 0, 'no nav links'); ok((await page.locator('#mc').innerText()).includes('มีพิกัด'), 'summary'); ok(await page.locator('iframe').count() === 1, 'map frame'); void withGps;
   });
+  await step('map follows the filtered result and removes the previous pin for an empty search', async () => {
+    await go('#/map?f=all', '#mp iframe');
+    const original = await page.locator('#mp iframe').getAttribute('title');
+    const target = M0.customers.find(c => D.hasGps(c) && original !== 'แผนที่ ' + c.name);
+    ok(target, 'fixture needs two mapped customers');
+    await page.locator('#mq').fill(target.id);
+    await page.getByTitle('แผนที่ ' + target.name, { exact: true }).waitFor({ timeout: 3000 });
+    await page.locator('#mp iframe').evaluate(frame => { frame.dataset.testMarker = 'retained'; });
+    await page.locator('#mq').fill(target.id + ' ');
+    await sleep(300);
+    ok(await page.locator('#mp iframe').getAttribute('data-test-marker') === 'retained', 'unchanged map reloaded');
+    await page.locator('#mq').fill('ไม่มีร้านแผนที่ในชุดทดสอบ');
+    await page.getByText('ไม่พบร้านที่มีพิกัด', { exact: true }).waitFor();
+    ok(await page.locator('#mp iframe').count() === 0, 'obsolete map is still visible');
+  });
 
   await step('every list page has a search box (customers, orders, cycle, calendar day, sales views, new, map, labels, codes, history, imports)', async () => {
     const list = ['#/customers', '#/orders', '#/follow', '#/sales?p=all&v=month', '#/sales?p=all&v=clerk', '#/sales?p=all&v=cust', '#/sales?p=all&v=bills', '#/new', '#/map', '#/settings/labels', '#/settings/codes', '#/settings/imports', `#/c/${CID}?tab=history`];
