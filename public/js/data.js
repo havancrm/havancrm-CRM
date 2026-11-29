@@ -36,6 +36,27 @@ const qPut = async o => {
 };
 const qDel = async id => { memQ.delete(id); await idb('queue', 'readwrite', s => s.delete(id)); };
 
+// Import recovery journal is separate from the disposable bootstrap cache.
+// It is bound to the current database and authenticated administrator.
+const importKey=()=> 'import-journal:'+String(S.user?.email||'').toLowerCase();
+export async function readImportJournal(){
+  if(!S.user?.isAdmin||!S.health?.dataset)return null;
+  const j=await idb('kv','readonly',s=>s.get(importKey()));
+  return j?.dataset===S.health.dataset && j?.owner===String(S.user.email).toLowerCase()?j:null;
+}
+export async function saveImportJournal(j){
+  if(!S.user?.isAdmin||!S.health?.dataset)throw new Error('ยังไม่ได้ยืนยันฐานและสิทธิ์นำเข้า');
+  const key=importKey(), value={...j,dataset:S.health.dataset,owner:String(S.user.email).toLowerCase()};
+  const result=await idb('kv','readwrite',s=>s.put(value,key));
+  if(result!==key)throw new Error('เก็บงานนำเข้าในเครื่องไม่สำเร็จ จึงยังไม่เริ่มนำเข้า');
+  return value;
+}
+export async function clearImportJournal(){
+  if(!S.user?.isAdmin)return;
+  const result=await idb('kv','readwrite',s=>{s.delete(importKey());return s.put(Date.now(),importKey()+':cleared');});
+  if(result!==importKey()+':cleared')throw new Error('ล้างงานนำเข้าค้างไม่สำเร็จ');
+}
+
 // ---------- API ----------
 export class ApiError extends Error { constructor(m, status, body) { super(m); this.status = status; this.body = body; } }
 export async function api(path, init = {}) {
@@ -166,7 +187,7 @@ export async function init() {
 export const setToken = t => { S.token = t; t ? sessionStorage.setItem('idt', t) : sessionStorage.removeItem('idt'); };
 export async function whoami() { S.user = await api('/api/me'); return S.user; }
 export async function logout() { setToken(''); S.user = null; try { window.google?.accounts?.id?.disableAutoSelect(); } catch {} }
-export async function clearCache() { await idb('kv', 'readwrite', s => s.clear()); memKV.clear(); S.raw = null; S.model = null; }
+export async function clearCache() { await idb('kv', 'readwrite', s => {s.delete('bootstrap');return s.delete('bootstrapAt');}); memKV.clear(); S.raw = null; S.model = null; }
 
 // ---------- photos (Drive proxy needs auth header -> blob URLs) ----------
 const photoCache = new Map();
