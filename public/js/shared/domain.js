@@ -215,7 +215,7 @@ export function customerStats(m, id) {
   const lastOrd = lastOrderDate(m, id);
   const lastContact = maxStr(lastVisit, last, lastOrd), base = last || maxStr(lastVisit, lastOrd);
   let vd;
-  if (!lastContact || today - dayNum(lastContact) > s.dormDays) vd = { none: true, base: '', due: '9999-12-31', cycle: s.visitDef, postponed: false };
+  if (String(id) === '000' || !lastContact || today - dayNum(lastContact) > s.dormDays) vd = { none: true, base: '', due: '9999-12-31', cycle: s.visitDef, postponed: false };
   else { const pp = postponedTo(m, id, base); vd = { none: false, base, due: pp || dayStr(dayNum(base) + s.visitDef), cycle: s.visitDef, postponed: !!pp }; }
   const dueDay = vd.none ? null : dayNum(vd.due);
   const eligible = !closed && !vd.none;
