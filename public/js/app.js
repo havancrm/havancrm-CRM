@@ -5,7 +5,7 @@ import { esc, icon, toast } from './ui.js';
 const routes = [];
 const reg = (re, mod, opts = {}) => routes.push({ re, mod, ...opts });
 // [pattern, module file, nav tab, title, top-level?]
-reg(/^\/$/, 'home', { nav: 'home', title: 'HAVAN CRM', top: true });
+reg(/^\/$/, 'home', { nav: 'home', title: 'CRM', top: true });
 reg(/^\/customers$/, 'customers', { nav: 'customers', title: 'ลูกค้า', top: true });
 reg(/^\/c\/([^/]+)$/, 'customer', { nav: 'customers', title: 'ลูกค้า' });
 reg(/^\/visits$/, 'checkin', { nav: 'visits', title: 'เข้าพบ', top: true });
@@ -45,9 +45,9 @@ function paintHeader(title, top) {
   const state = S.syncing ? 'กำลังซิงก์…' : !S.online ? 'ออฟไลน์' : failed ? `ค้าง ${failed}` : pend ? `รอส่ง ${pend}` : (S.lastSync ? `ซิงก์ ${new Date(S.lastSync).toTimeString().slice(0, 5)}` : 'ยังไม่ได้ซิงก์');
   const cls = !S.online ? 'x' : failed ? 'err' : pend ? 'w' : '';
   const d = new Date(), be = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear() + 543}`;
-  $('#hdr').innerHTML = `<div class="rw"><div class="brand"><i></i><span id="ttl">HAVAN CRM</span></div><button class="hbtn" data-go="#/settings/sync" aria-label="อัปเดต/ซิงก์">${icon('refresh')}${failed ? `<em class="bdg">${failed}</em>` : ''}</button></div><button class="st" data-go="#/settings/sync" aria-label="สถานะซิงก์">${be} · <span class="dot ${cls}"></span> ${state}</button>`;
+  $('#hdr').innerHTML = `<div class="rw"><div class="brand"><i></i><span id="ttl">CRM</span></div><button class="hbtn" data-go="#/settings/sync" aria-label="อัปเดต/ซิงก์">${icon('refresh')}${failed ? `<em class="bdg">${failed}</em>` : ''}</button></div><button class="st" data-go="#/settings/sync" aria-label="สถานะซิงก์">${be} · <span class="dot ${cls}"></span> ${state}</button>`;
 }
-export const setTitle = t => { document.title = `${t} · HAVAN CRM`; };
+export const setTitle = t => { document.title = `${t} · CRM`; };
 
 async function render() {
   const epoch = ++renderEpoch;
@@ -70,7 +70,7 @@ async function render() {
     const html = typeof out === 'string' ? out : out.html;
     view.innerHTML = (S.health?.mode === 'memory' ? `<div class="banner"><b>โหมดทดลอง</b> — ข้อมูลจำลอง ไม่ใช่ฐาน Google Sheets จริง (รีเซ็ตเมื่อเซิร์ฟเวอร์รีสตาร์ต)</div>` : '') + html;
     if (!route.top) view.insertAdjacentHTML('afterbegin', `<div class="top"><button class="bk" data-back aria-label="ย้อนกลับ">${icon('back')} กลับ</button><h1>${esc(out.title || route.title || '')}</h1></div>`);
-    if (out.title) setTitle(out.title); else if (route.title) document.title = `${route.title} · HAVAN CRM`;
+    if (out.title) setTitle(out.title); else if (route.title) document.title = `${route.title} · CRM`;
     if (out.after) current.cleanup = out.after(view) || null;
   } catch (e) {
     if (epoch !== renderEpoch) return;
@@ -112,7 +112,7 @@ document.addEventListener('sheetclose', () => { if (dirty) setTimeout(flushRende
 function showLogin(msg = '') {
   const el = $('#login'); el.classList.remove('hide');
   el.innerHTML = `<div class="box"><div style="width:64px;height:64px;margin:0 auto 14px;border-radius:16px;background:var(--grad);display:grid;place-items:center;color:#fff;font-weight:800;font-size:28px">H</div>
-    <h2 style="margin-bottom:4px">HAVAN CRM</h2><p class="muted sm" style="margin-bottom:18px">เข้าสู่ระบบด้วยบัญชี Google ที่ได้รับอนุญาต</p>
+    <h2 style="margin-bottom:4px">CRM</h2><p class="muted sm" style="margin-bottom:18px">เข้าสู่ระบบด้วยบัญชี Google ที่ได้รับอนุญาต</p>
     ${msg ? `<div class="banner bad" style="margin-bottom:12px">${esc(msg)}</div>` : ''}<div id="gbtn" style="display:flex;justify-content:center"></div></div>`;
   if (!S.health?.googleClientId) {
     if (!msg) $('#gbtn').textContent = 'ยังไม่ได้ตั้งค่าการเข้าสู่ระบบ Google';
