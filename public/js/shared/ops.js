@@ -57,14 +57,13 @@ function expandLegacyOp(op, ctx) {
         need(!time || timeOfDay.test(time), 'เวลานัดไม่ถูกต้อง');
         const taskId = `T-${oid}`;
         M.push({ tab: 'tasks', op: 'append', row: { taskId, customerId: p.customerId, type: 'ติดตาม', title: str(p.title) || 'ติดตาม', dueAt: dueStamp(p.plannedAt), status: 'open', note: str(p.note), owner: by, updatedAt: ts, data: JSON.stringify({ time, _lastOpId: oid }), opId: oid, createdAt: ts, completedAt: '' } });
-        M.push(act('ติดตาม', p.customerId, { refType: 'task', refId: taskId, note: str(p.note), suffix: '' }));
+
         dedupe.tab = 'tasks'; dedupe.id = oid;
         return { mutations: M, dedupe, result: { taskId } };
       }
       const visitId = `V-${oid}`;
       M.push({ tab: 'visits', op: 'append', row: { visitId, customerId: p.customerId, at: ts, lat: hasGps ? str(p.lat) : '', lng: hasGps ? str(p.lng) : '', source: APP_SOURCE, note: str(p.note), fileId: str(p.fileId), status: 'COMPLETED', plannedAt: '', completedAt: ts, outcome: str(p.outcome), opId: oid, updatedAt: ts, data: JSON.stringify({ by, deviceId: str(ctx.deviceId), reason: '', photoIds: [] }) } });
-      M.push(act('เข้าพบ', p.customerId, { refType: 'visit', refId: visitId, note: str(p.note) }));
-      if (hasGps) M.push({ tab: 'gps', op: 'append', row: { gpsId: `G-${oid}`, customerId: p.customerId, at: ts, lat: str(p.lat), lng: str(p.lng), accuracy: str(p.accuracy), source: 'visit', visitId, note: '', updatedAt: ts, data: JSON.stringify({ by }), opId: `${oid}:g` } });
+
       dedupe.tab = 'visits'; dedupe.id = oid;
       return { mutations: M, dedupe, result: { visitId } };
     }
@@ -121,7 +120,7 @@ function expandLegacyOp(op, ctx) {
       const patch = { status: 'done', completedAt: ts, updatedAt: ts };
       if (p.note) patch.note = [str(p.base), str(p.note)].filter(Boolean).join('\n');
       M.push({ tab: 'tasks', op: 'update', key: { col: 'taskId', val: p.taskId }, patch, mustExist: true });
-      M.push(act('ติดตาม', str(p.customerId), { refType: 'task', refId: p.taskId, note: `เสร็จ ${str(p.note)}`.trim() }));
+
       dedupe.tab = 'activities'; dedupe.id = `${oid}:a`;
       return { mutations: M, dedupe, result: {} };
     }
@@ -132,7 +131,7 @@ function expandLegacyOp(op, ctx) {
       if (p.note) patch.note = str(p.note);
       if (hasGps) { patch.lat = str(p.lat); patch.lng = str(p.lng); }
       M.push({ tab: 'visits', op: 'update', key: { col: 'visitId', val: p.visitId }, patch, mustExist: true });
-      M.push(act('เข้าพบ', str(p.customerId), { refType: 'visit', refId: p.visitId, note: str(p.note) }));
+
       dedupe.tab = 'activities'; dedupe.id = `${oid}:a`;
       return { mutations: M, dedupe, result: {} };
     }
@@ -165,7 +164,7 @@ function expandLegacyOp(op, ctx) {
       need(isTempId(from), 'ผูกรหัสได้เฉพาะร้านที่ยังไม่มีรหัสบัญชี (รหัสขึ้นต้น N-)');
       need(/^[0-9A-Za-z][0-9A-Za-z\-*]{0,19}$/.test(to) && !to.startsWith(NEW_PREFIX), 'รหัสบัญชีไม่ถูกต้อง');
       M.push({ tab: 'customers', op: 'mustNotExist', col: 'id', val: to, message: `รหัส ${to} มีในระบบแล้ว` });
-      for (const t of ['customers', 'customer_phones', 'customer_labels', 'bills', 'orders', 'visits', 'tasks', 'activities', 'gps', 'photos']) {
+      for (const t of ['customers', 'customer_phones', 'customer_labels', 'bills', 'orders', 'field_events', 'photos']) {
         M.push({ tab: t, op: 'updateAll', col: t === 'customers' ? 'id' : t === 'bills' || t === 'orders' ? 'customerId' : 'customerId', from, to });
       }
       M.push({ tab: 'changes', op: 'logOnly', entity: 'customers', id: to, action: 'ผูกรหัสบัญชี', before: JSON.stringify({ id: from }), after: JSON.stringify({ id: to }) });
@@ -214,7 +213,7 @@ function expandLegacyOp(op, ctx) {
       const hasGps = checkGps();
       const fileId = str(ctx.fileId || p.fileId);
       M.push({ tab: 'photos', op: 'append', row: { photoId: `P-${oid}`, customerId: p.customerId, visitId: str(p.visitId), at: ts, fileId, folderId: str(ctx.folderId), photoType, caption: str(p.caption), lat: hasGps ? str(p.lat) : '', lng: hasGps ? str(p.lng) : '', source: APP_SOURCE, updatedAt: ts, data: JSON.stringify({ by, deviceId: str(ctx.deviceId) }), opId: oid } });
-      if (photoType === 'store' && fileId) M.push({ tab: 'customers', op: 'appendCsv', key: { col: 'id', val: p.customerId }, field: 'storePhotoFileIds', value: fileId, log: true });
+
       dedupe.tab = 'photos'; dedupe.id = oid;
       return { mutations: M, dedupe, result: { fileId } };
     }
@@ -257,7 +256,7 @@ function expandLegacyOp(op, ctx) {
       const clean = {};
       for (const k of Object.keys(d)) { need(allowed.includes(k), `ไม่รู้จักการตั้งค่า ${k}`); const n = num(d[k]); need(n >= 0 && n <= 3650, `ค่า ${k} ไม่อยู่ในช่วงที่ยอมรับ`); clean[k] = n; }
       need(Object.keys(clean).length, 'ไม่มีค่าที่จะบันทึก');
-      M.push({ tab: 'systemSettings', op: 'mergeSettings', row: { id: `rules-${ts}`, updatedAt: ts }, data: clean, log: true });
+      for (const [key,value] of Object.entries(clean)) M.push({tab:'systemSettings',op:'upsert',key:{col:'key',val:key},row:{key,value:String(value),updatedAt:ts},log:true});
       dedupe.tab = 'changes'; dedupe.id = oid;
       return { mutations: M, dedupe, result: {} };
     }
@@ -329,8 +328,7 @@ export function applyMutationsLocal(raw, mutations) {
       case 'updateAll': for (const r of rows) if (r[m.col] === m.from) r[m.col] = m.to; break;
       case 'upsert': { const r = rows.find(x => x[m.key.col] === String(m.key.val)); if (r) { const keep = {}; for (const k of m.keepOnUpdate || []) keep[k] = r[k]; Object.assign(r, m.row, keep); } else rows.push({ ...m.row }); break; }
       case 'replace': { raw[m.tab] = rows.filter(x => x[m.key.col] !== String(m.key.val)).concat(m.rows.map(r => ({ ...r }))); break; }
-      case 'appendCsv': { const r = rows.find(x => x[m.key.col] === String(m.key.val)); if (r) { const cur = String(r[m.field] || '').split(',').filter(Boolean); if (!cur.includes(m.value)) cur.push(m.value); r[m.field] = cur.join(','); } break; }
-      case 'mergeSettings': { const cur = rows.length ? parseJson(rows.reduce((a, b) => (String(a.updatedAt) >= String(b.updatedAt) ? a : b)).data, {}) : {}; rows.push({ ...m.row, data: JSON.stringify({ ...cur, ...m.data }) }); break; }
+
       case 'renameLabel': {
         const dupOwners = new Set(rows.filter(x => x.label === m.to).map(x => x.customerId));
         raw[m.tab] = rows.filter(x => !(x.label === m.from && dupOwners.has(x.customerId))).map(x => (x.label === m.from ? { ...x, label: m.to } : x));
@@ -359,15 +357,7 @@ export function expandOp(op, ctx) {
       }
       continue;
     }
-    if (old === 'customers' && m.op === 'appendCsv' && m.field === 'storePhotoFileIds') continue;
-    if (old === 'systemSettings' && m.op === 'mergeSettings') {
-      for (const [key,value] of Object.entries(m.data)) mapped.push({tab:old,op:'upsert',key:{col:'key',val:key},row:{key,value:String(value),updatedAt:ts},log:true});
-      continue;
-    }
     if (events[old]) {
-      // Visits and tasks already hold their own note and time, so don't append a second copy.
-      if (old === 'activities' && m.row && ['visit','task'].includes(m.row.refType)) continue;
-      if (old === 'gps' && op.type === 'visit.log') continue;
       m.tab = 'field_events';
       const id = events[old];
       const row = r => {
@@ -412,8 +402,7 @@ export function expandOp(op, ctx) {
     if (m.patch) m.patch=clean(m.tab,m.patch);
     mapped.push(m);
   }
-  // Customer code reassignment must touch field_events once, not once per old view.
-  const mutations=mapped.filter((m,i)=>m.op!=='updateAll'||mapped.findIndex(x=>x.op===m.op&&x.tab===m.tab&&x.col===m.col)===i);
+  const mutations=mapped;
   const dedupe={...ex.dedupe};
   if (events[dedupe.tab]) dedupe.tab='field_events';
   if (['task.complete','visit.complete'].includes(op.type)) {dedupe.tab='changes';dedupe.id=op.opId;for(const m of mutations) if(m.op==='update')m.log=true;}
