@@ -35,6 +35,20 @@ export default {
       const me = await authenticate(req, env, store);
       const ctx = { now: Date.now(), user: me.email, isAdmin: me.isAdmin, deviceId: req.headers.get('x-device-id') || '' };
 
+      if (url.pathname === '/api/app-icon' && req.method === 'GET') {
+        const rows=await store.table('systemSettings');
+        const value=rows.filter(r=>r.key==='appLogo').at(-1)?.value||'';
+        if(value.length<=30000&&/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)){
+          return new Response(Uint8Array.from(atob(value.split(',')[1]),c=>c.charCodeAt(0)),{headers:{'content-type':'image/webp','cache-control':'private, no-store','x-content-type-options':'nosniff'}});
+        }
+        return env.ASSETS?env.ASSETS.fetch(new Request(new URL('/icon.svg',req.url))):new Response('not found',{status:404});
+      }
+      if (url.pathname === '/api/app-manifest' && req.method === 'GET') {
+        const rows=await store.table('systemSettings');
+        const item=rows.filter(r=>r.key==='appLogo').at(-1);
+        const custom=item?.value&&/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(item.value)&&item.value.length<=30000;
+        return json({id:'/',name:'CRM',short_name:'CRM',start_url:'/',display:'standalone',background_color:'#ffffff',theme_color:'#1B2F57',lang:'th',icons:[custom?{src:'/api/app-icon?v='+encodeURIComponent(item.updatedAt||''),sizes:'192x192',type:'image/webp',purpose:'any'}:{src:'/icon.svg',sizes:'any',type:'image/svg+xml',purpose:'any'}]});
+      }
       if (url.pathname === '/api/me') return json({ email: me.email, role: me.role, isAdmin: me.isAdmin });
 
       if (url.pathname === '/api/access' && req.method === 'POST') {
