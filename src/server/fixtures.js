@@ -25,13 +25,13 @@ export function buildFixtures({ now = Date.now(), customers = 80, billsPerCustom
   const out = {
     customers: [], customer_phones: [], customer_labels: [], bills: [], bill_items: [],
     products: PRODUCTS.map(([code, name]) => ({ code, name })), orders: [], order_items: [],
-    visits: [], tasks: [], activities: [], gps: [], photos: [], changes: [], IMPORT_BATCHES: [], IMPORT_REVIEW: [],
+    field_events: [], photos: [], changes: [], IMPORT_BATCHES: [],
     ACCESS: [
-      { email: 'dev@local', active: 'TRUE', note: 'dev admin', role: 'admin' },
-      { email: 'sales@local', active: 'TRUE', note: 'sales', role: 'sales' },
-      { email: 'off@local', active: 'FALSE', note: 'disabled', role: 'sales' },
+      { email: 'dev@local', active: 'TRUE', role: 'admin' },
+      { email: 'sales@local', active: 'TRUE', role: 'sales' },
+      { email: 'off@local', active: 'FALSE', role: 'sales' },
     ],
-    systemSettings: [{ id: 'rules-2026-11-26T09:50:00+07:00', updatedAt: '2026-11-26T09:50:00+07:00', data: JSON.stringify({ comm: 8, visitDef: 30, dormDays: 365, lateDays: 90, vatRate: 7 }) }],
+    systemSettings: Object.entries({ comm: 8, visitDef: 30, dormDays: 365, lateDays: 90, vatRate: 7 }).map(([key,value])=>({key,value:String(value),updatedAt:nowIso(now)})),
   };
   let billNo = 358600;
   for (let i = 0; i < customers; i++) {
@@ -42,13 +42,13 @@ export function buildFixtures({ now = Date.now(), customers = 80, billsPerCustom
       address: `ซอย ${i + 1} ถนนทดสอบ`, contactName: i % 5 ? `คุณ ทดสอบ${i}` : '', paymentTerm: pick(['เงินสด', 'เครดิต 30 วัน']),
       billClerk: pick(CLERKS), activeFlag: closed ? 'FALSE' : 'TRUE',
       gpsLat: i % 4 ? (13.6 + R() * 0.3).toFixed(6) : '', gpsLng: i % 4 ? (100.4 + R() * 0.3).toFixed(6) : '',
-      mapLink: '', lineId: i % 6 === 0 ? `line${i}` : '', customerNote: i % 3 === 0 ? 'จอดรถหน้าร้านไม่ได้ ให้จอดซอยข้าง' : '', specialConditions: '', storeHours: '09:00-18:00',
-      taxInvoiceRequired: '', taxName: '', taxAddress: '', taxBranch: '', taxId: '', receiptRequired: '', documentNote: '', photoFolderId: '', storePhotoFileIds: '',
+      lineId: i % 6 === 0 ? `line${i}` : '', customerNote: i % 3 === 0 ? 'จอดรถหน้าร้านไม่ได้ ให้จอดซอยข้าง' : '', specialConditions: '', storeHours: '09:00-18:00',
+      taxInvoiceRequired: '', taxName: '', taxAddress: '', taxBranch: '', taxId: '', receiptRequired: '', documentNote: '',
       birthday: i % 9 === 0 ? `19${70 + (i % 20)}-${String(1 + (i % 12)).padStart(2, '0')}-${String(1 + (i % 27)).padStart(2, '0')}` : '',
     });
-    out.customer_phones.push({ customerId: id, seq: '1', phone: `08${String(10000000 + i * 137).slice(0, 8)}` });
-    out.customer_labels.push({ customerId: id, seq: '1', label: pick(LABELS) });
-    if (i % 3 === 0) out.customer_labels.push({ customerId: id, seq: '2', label: pick(LABELS) });
+    out.customer_phones.push({ customerId: id, updatedAt: nowIso(now), phone: `08${String(10000000 + i * 137).slice(0, 8)}` });
+    out.customer_labels.push({ customerId: id, updatedAt: nowIso(now), label: pick(LABELS) });
+    if (i % 3 === 0) out.customer_labels.push({ customerId: id, updatedAt: nowIso(now), label: pick(LABELS) });
 
     // purchase history: regular cadence per customer; lapsed/new customers get shifted windows
     const cadence = 14 + (i % 6) * 9;
@@ -61,7 +61,7 @@ export function buildFixtures({ now = Date.now(), customers = 80, billsPerCustom
     for (const dd of dates) {
       const no = String(billNo++);
       const hasVat = billNo % 97 === 0;
-      out.bills.push({ no, date: dayStr(dd), customerId: id, customerNameOverride: '', paymentTerm: 'เงินสด', openedBy: pick(CLERKS), salesperson: 'อาร์ต', vatMode: hasVat ? 'INCLUDED' : 'NONE', source: 'fixture', updatedAt: nowIso(now) });
+      out.bills.push({ no, date: dayStr(dd), customerId: id, paymentTerm: 'เงินสด', openedBy: pick(CLERKS), salesperson: 'อาร์ต', vatMode: hasVat ? 'INCLUDED' : 'NONE', sourceBatchId: 'fixture' });
       const nItems = 1 + Math.floor(R() * 4);
       let line = 1, sum = 0;
       for (let k = 0; k < nItems; k++) {
@@ -73,10 +73,8 @@ export function buildFixtures({ now = Date.now(), customers = 80, billsPerCustom
       }
       if (hasVat) { const v = Math.round(sum * 0.07); out.bill_items.push({ billNo: no, line: String(line++), code: '', name: 'VAT 7%', qty: '1', price: String(v), amount: String(v) }); }
     }
-    if (i % 4 === 1) out.visits.push({ visitId: `V-seed-${i}`, customerId: id, at: nowIso(now - (3 + i % 40) * 86400000), lat: '13.7', lng: '100.5', source: 'app', note: 'เข้าพบทดสอบ', fileId: '', status: 'done', plannedAt: '', completedAt: nowIso(now - (3 + i % 40) * 86400000), outcome: '', opId: `seed-v-${i}`, updatedAt: nowIso(now), data: '{"kind":"visit"}' });
-    if (i % 10 === 2) out.visits.push({ visitId: `V-seed-p${i}`, customerId: id, at: '', lat: '', lng: '', source: 'app', note: 'นัดทดสอบ', fileId: '', status: 'planned', plannedAt: dayStr(today + 2 + (i % 5)), completedAt: '', outcome: '', opId: `seed-p-${i}`, updatedAt: nowIso(now), data: '{"kind":"appointment"}' });
+    if (i % 4 === 1) out.field_events.push({ type: 'เข้าพบ', eventId: `V-seed-${i}`, customerId: id, at: nowIso(now - (3 + i % 40) * 86400000), lat: '13.7', lng: '100.5', gpsSource: 'app', note: 'เข้าพบทดสอบ', status: 'done', dueAt: '', completedAt: nowIso(now - (3 + i % 40) * 86400000), outcome: '', opId: `seed-v-${i}`, updatedAt: nowIso(now) });
+    if (i % 10 === 2) out.field_events.push({ type: 'เข้าพบ', eventId: `V-seed-p${i}`, customerId: id, at: '', lat: '', lng: '', gpsSource: 'app', note: 'นัดทดสอบ', status: 'planned', dueAt: dayStr(today + 2 + (i % 5)), completedAt: '', outcome: '', opId: `seed-p-${i}`, updatedAt: nowIso(now) });
   }
-  out.field_events = out.visits.map(v=>({...v,eventId:v.visitId,type:'เข้าพบ',dueAt:v.plannedAt,gpsSource:v.source}));
-  out.systemSettings = Object.entries(JSON.parse(out.systemSettings[0].data)).map(([key,value])=>({key,value:String(value),updatedAt:nowIso(now)}));
   return out;
 }
