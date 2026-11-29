@@ -238,7 +238,7 @@ async function runChunks(out, pr, batch, chunks, btn, extraOps = []) {
   try {
     for (let i = 0; i < chunks.length; i++) {
       pr.textContent = `กำลังนำเข้า ${i + 1}/${chunks.length}…`;
-      const r = await api('/api/ops', { method: 'POST', body: { deviceId: S.deviceId, ops: [{ type: 'import.commit', opId: `${batch.batchId}-${i}`, at: Date.now(), payload: { first: i === 0, batch, ...chunks[i] } }] } });
+      const r = await api('/api/ops', { method: 'POST', body: { deviceId: S.deviceId, ops: [{ type: 'import.commit', dataset: S.health?.dataset, opId: `${batch.batchId}-${i}`, at: Date.now(), payload: { first: i === 0, batch, ...chunks[i] } }] } });
       const res = r.results[0]; if (res.status === 'error') throw new Error(res.message);
     }
     for (const [i, op] of extraOps.entries()) { pr.textContent = `ผูกรหัส ${i + 1}/${extraOps.length}…`; const r = await api('/api/ops', { method: 'POST', body: { deviceId: S.deviceId, ops: [{ ...op, opId: `${batch.batchId}-L${i}`, at: Date.now() }] } }); if (r.results[0].status === 'error') throw new Error(r.results[0].message); }
