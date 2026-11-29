@@ -21,7 +21,7 @@ export async function execOp(store, op, ctx) {
   const ex = expandOp(op, ctx);
   const ts = nowIso(ctx.now);
   // Fast duplicate answer when the primary row is already stored.
-  if (ex.dedupe.tab) {
+  if (ex.dedupe.tab && op.type !== 'order.save') {
     const col = await store.column(ex.dedupe.tab, 'opId');
     if (col.includes(ex.dedupe.id)) return { opId: op.opId, status: 'duplicate' };
   }
@@ -55,6 +55,11 @@ export async function execOp(store, op, ctx) {
     }
   }
 
+  // A header alone is not evidence of a complete order. A completion marker is written
+  // only after the header, items and audit rows have all succeeded.
+  const orderDone = op.type === 'order.save' ? `done:${op.opId}` : '';
+  if (orderDone && (await store.column('changes','changeId')).includes(orderDone))
+    return {opId:op.opId,status:'duplicate',...ex2.result};
   const mutations = [...ex2.mutations];
   if (op.type === 'visit.log' && mutations.length > 1) {
     // Write the dedupe row last. A retry after any earlier append can finish
@@ -183,7 +188,12 @@ export async function execOp(store, op, ctx) {
       default: throw new OpError(`mutation ไม่รู้จัก ${m.op}`);
     }
   }
-  if (log.length) await store.appendRows('changes', log);
+  if (log.length) {
+    const existing = new Set(await store.column('changes','changeId'));
+    const fresh = log.filter(r=>!existing.has(r.changeId));
+    if(fresh.length) await store.appendRows('changes', fresh);
+  }
+  if(orderDone) await store.appendRows('changes',[{changeId:orderDone,at:ts,entity:'orders',entityId:String(op.payload.order.no),action:'operation.complete',user:ctx.user,opId:op.opId,deviceId:ctx.deviceId||'',version:'1'}]);
   return { opId: op.opId, status: 'ok', ...ex2.result, ...(renamedFrom ? { renamedFrom, no: op.payload.order.no } : {}) };
 }
 
