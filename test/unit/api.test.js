@@ -281,3 +281,18 @@ test('marking as delivered updates only the order status and keeps the lines', a
   assert.equal(after.orders.find(row => row.no === no).status, D.ORDER_ST.delivered);
   assert.deepEqual(after.order_items.filter(row => row.orderNo === no), before);
 });
+
+test('CRM logo settings are admin only, validated, readable and resettable', async()=>{
+ fresh();
+ const logo='data:image/webp;base64,UklGRg==';
+ const op={type:'settings.save',opId:opId(),payload:{data:{appLogo:logo}}};
+ const deny=await call('/api/ops',{method:'POST',user:'sales@local',body:{ops:[{...op,dataset:'preview-memory'}]}});
+ assert.notEqual(deny.body.results?.[0]?.status,'ok');
+ const saved=await ops(op);assert.equal(saved.body.results[0].status,'ok');
+ assert.equal((await raw()).systemSettings.find(r=>r.key==='appLogo').value,logo);
+ const manifest=await call('/api/app-manifest');assert.equal(manifest.body.name,'CRM');assert.equal(manifest.body.icons[0].type,'image/webp');
+ const image=await worker.fetch(new Request('https://x.test/api/app-icon',{headers:{'x-dev-user':'dev@local'}}),env);assert.equal(image.status,200);assert.equal(image.headers.get('content-type'),'image/webp');
+ const invalid=await ops({type:'settings.save',opId:opId(),payload:{data:{appLogo:'https://example.com/logo.svg'}}});assert.notEqual(invalid.body.results?.[0]?.status,'ok');
+ const reset=await ops({type:'settings.save',opId:opId(),payload:{data:{appLogo:''}}});assert.equal(reset.body.results[0].status,'ok');
+ assert.equal((await call('/api/app-manifest')).body.icons[0].src,'/icon.svg');
+});
