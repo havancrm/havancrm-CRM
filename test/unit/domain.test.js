@@ -141,7 +141,12 @@ test('quality report flags duplicates and orphan references', () => {
   raw.bill_items.push({ billNo: 'NOPE', line: '1', code: '1', name: 'x', qty: '1', price: '1', amount: '1' });
   const q = D.qualityReport(D.buildModel(raw, NOW));
   const codes = q.issues.map(i => i.code);
-  for (const c of ['DUP_CUSTOMER_ID', 'DUP_BILL_NO', 'ITEM_NO_BILL', 'COUNT_DIFF']) assert.ok(codes.includes(c), c);
+  for (const c of ['DUP_CUSTOMER_ID', 'DUP_BILL_NO', 'ITEM_NO_BILL']) assert.ok(codes.includes(c), c);
+  assert.ok(!codes.includes('COUNT_DIFF'), 'live counts must not be compared with a frozen snapshot');
+  assert.equal(q.counts.customers, raw.customers.length);
+  assert.equal(q.counts.bills, raw.bills.length);
+  assert.equal(q.counts.bill_items, raw.bill_items.length);
+  assert.equal(q.counts.products, raw.products.length);
 });
 
 test('order doc hides product codes but shows customer code', () => {
