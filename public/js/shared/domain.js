@@ -83,11 +83,24 @@ export function parseSettings(rows) {
   for (const r of rows || []) {
     if (!best || String(r.updatedAt) >= String(best.updatedAt)) best = r;
   }
-  const d = best ? parseJson(best.data, {}) : {};
+  const d = {};
+  for (const r of [...(rows || [])].sort((a,b)=>String(a.updatedAt).localeCompare(String(b.updatedAt)))) {
+    if (r.key && Object.hasOwn(DEFAULT_SETTINGS, r.key) && String(r.value ?? '').trim() !== '' && Number.isFinite(Number(r.value))) d[r.key] = Number(r.value);
+  }
+  if (!(rows || []).some(r=>r.key) && best) Object.assign(d, parseJson(best.data, {}));
   return { ...DEFAULT_SETTINGS, ...d };
 }
 
 export function buildModel(raw, now = Date.now()) {
+  // Derived views only; no separate physical event tables.
+  if (Array.isArray(raw.field_events)) {
+    const events = raw.field_events.filter(e => !e.deletedAt);
+    const visits = events.filter(e => e.type === 'เข้าพบ' || e.type === 'visit').map(e => ({...e, visitId:e.eventId, plannedAt:e.dueAt, source:e.gpsSource}));
+    const tasks = events.filter(e => e.type === 'ติดตาม' || e.type === 'task').map(e => ({...e, taskId:e.eventId}));
+    const activities = events.filter(e => !visits.some(v=>v.eventId===e.eventId) && !tasks.some(t=>t.eventId===e.eventId) && e.type!=='gps' && e.type!=='พิกัด').map(e=>({...e,activityId:e.eventId,refId:e.parentEventId}));
+    const gps = events.filter(e=>e.lat!=='' && e.lng!=='' && e.lat!=null && e.lng!=null).map(e=>({...e,gpsId:e.eventId,visitId:e.parentEventId,accuracy:e.gpsAccuracy,source:e.gpsSource}));
+    raw = {...raw,visits,tasks,activities,gps,photos:(raw.photos||[]).filter(p=>!p.deletedAt).map(p=>({...p,visitId:p.eventId}))};
+  }
   const m = { raw, now, today: todayStr(now) };
   m.settings = parseSettings(raw.systemSettings);
   m.customers = (raw.customers || []);
@@ -95,8 +108,8 @@ export function buildModel(raw, now = Date.now()) {
   for (const c of m.customers) if (!m.custById.has(c.id)) m.custById.set(c.id, c);
   m.products = raw.products || [];
   m.prodByCode = new Map(m.products.map(p => [p.code, p]));
-  m.phones = groupBy(raw.customer_phones || [], 'customerId', (a, b) => num(a.seq) - num(b.seq));
-  m.labels = groupBy(raw.customer_labels || [], 'customerId', (a, b) => num(a.seq) - num(b.seq));
+  m.phones = groupBy(raw.customer_phones || [], 'customerId');
+  m.labels = groupBy(raw.customer_labels || [], 'customerId');
   m.bills = (raw.bills || []);
   m.billByNo = new Map();
   for (const b of m.bills) if (!m.billByNo.has(b.no)) m.billByNo.set(b.no, b);
