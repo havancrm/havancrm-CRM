@@ -28,7 +28,7 @@ export default function customers({ m, query }) {
         const keep = new Set(D.customersBy(m, f).map(c => c.id));
         rows = rows.filter(c => keep.has(c.id));
         if (label) rows = rows.filter(c => D.custLabels(m, c.id).includes(label));
-        if (!term) { const key = c => { const st = D.customerStats(m, c.id); return st.status === 'closed' ? 1e9 : st.eligible ? st.dueDiff : 1e8; }; rows = [...rows].sort((a, b) => key(a) - key(b) || String(a.name).localeCompare(String(b.name), 'th')); }
+        if (!term) { const ranks=new Map(rows.map(c=>{const st=D.customerStats(m,c.id);return [c.id,st.status==='closed'?1e9:st.eligible?st.dueDiff:1e8];})); rows=[...rows].sort((a,b)=>ranks.get(a.id)-ranks.get(b.id)||String(a.name).localeCompare(String(b.name),'th')); }
         cntEl.textContent = `${rows.length} ร้าน${term ? '' : ' · เรียงตามความเร่งด่วน'}`;
         list.innerHTML = rows.length ? `<div class="stack">${pager(rows, c => custRow(m, c), { id: 'cl' })}</div>` : emptyMsg('ไม่พบลูกค้า');
         bindPager(list, rows, c => custRow(m, c), { id: 'cl' });
