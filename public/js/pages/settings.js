@@ -38,8 +38,8 @@ function index({ m }) {
 
 // ---------------- cycle settings ----------------
 function cycle({ m }) {
-  const OLD = 'ค่าเดิมของ aCRM (แถว rules ในแท็บ systemSettings)', NEW = 'ใส่ 0 เพื่อแสดงลูกค้าใหม่ในเดือนปัจจุบัน';
-  const f = [['dormDays', 'ลูกค้าห่างหาย เมื่อไม่ซื้อเกิน (วัน)', `ปัจจุบัน = ซื้อภายในกี่วัน · ${OLD}`], ['lateDays', 'เกินรอบนาน เมื่อเลยรอบเกิน (วัน)', OLD], ['visitDef', 'รอบเข้าพบ = บิลล่าสุด + (วัน)', `ค่ามาตรฐานของ aCRM · ${OLD}`], ['nearDays', 'แจ้ง “ใกล้ถึงรอบ” ล่วงหน้า (วัน)', OLD], ['newDays', 'ลูกค้าใหม่ = ภายใน (วัน)', NEW]];
+  const OLD = 'ค่าตั้งต้น CRM ปรับได้ในหน้านี้', NEW = 'ใส่ 0 เพื่อแสดงลูกค้าใหม่ในเดือนปัจจุบัน';
+  const f = [['dormDays', 'ลูกค้าห่างหาย เมื่อไม่ซื้อเกิน (วัน)', `ปัจจุบัน = ซื้อภายในกี่วัน · ${OLD}`], ['lateDays', 'เกินรอบนาน เมื่อเลยรอบเกิน (วัน)', OLD], ['visitDef', 'รอบเข้าพบ = บิลล่าสุด + (วัน)', `${OLD}`], ['nearDays', 'แจ้ง “ใกล้ถึงรอบ” ล่วงหน้า (วัน)', OLD], ['newDays', 'ลูกค้าใหม่ = ภายใน (วัน)', NEW]];
   return {
     title: 'รอบซื้อ / ลูกค้าห่างหาย',
     html: `<div class="stack">${adminOnly()}${f.map(([k, t, h]) => `<label class="field"><span>${t}</span><input class="inp" inputmode="numeric" data-k="${k}" value="${esc(m.settings[k])}">${h ? `<span class="xs faint" style="margin-top:3px">${h}</span>` : ''}</label>`).join('')}
@@ -90,7 +90,7 @@ function quality({ m }) {
     title: 'ตรวจคุณภาพข้อมูล',
     html: `<div class="stack"><div class="card"><div class="b" style="margin-bottom:6px">จำนวนข้อมูลจากฐานที่โหลดล่าสุด</div>
       ${Object.keys(q.counts).map(k => `<div class="row between sm"><span>${k}</span><span class="num">${q.counts[k]}</span></div>`).join('')}</div>
-      ${S.schemaIssues.length ? `<div class="banner bad">โครงสร้างแท็บไม่ตรง: ${S.schemaIssues.map(x => `${esc(x.tab)} ขาด ${esc(x.missing.join(','))}`).join(' · ')}</div>` : `<div class="banner ok">Header ของ ${TABS.length} แท็บที่โหลด (14 แท็บหลัก) ตรงตามโครงสร้าง</div>`}
+      ${S.schemaIssues.length ? `<div class="banner bad">โครงสร้างแท็บไม่ตรง: ${S.schemaIssues.map(x => `${esc(x.tab)} ขาด ${esc(x.missing.join(','))}`).join(' · ')}</div>` : `<div class="banner ok">Header ของแท็บที่โหลดตรงตามโครงสร้าง</div>`}
       <div class="list">${[...groups.entries()].map(([code, a]) => `<div class="li" data-code="${code}"><div class="grow"><div class="t">${esc(code)}</div><div class="s">${esc(a[0].detail)}</div></div><div class="r"><span class="badge ${SEV[a[0].severity][0]}">${a.length}</span></div></div>`).join('') || emptyMsg('ไม่พบปัญหา')}</div>
       <button class="btn line block" id="ex">${icon('dl')} ส่งออกรายการตรวจสอบ (CSV)</button></div>`,
     after(root) {
@@ -285,7 +285,7 @@ function sync({ m }) {
       <div class="sec">งานที่รอส่ง (${q.length})</div>
       <div class="list">${q.map(o => `<div class="li" style="cursor:default;align-items:flex-start"><div class="grow"><div class="t" style="font-weight:500">${esc(o.type)}</div><div class="xs faint">${fmtDateTime(D.nowIso(o.at))}${o.error ? ` · <span style="color:var(--bad)">${esc(o.error)}</span>` : ' · รอส่ง'}</div></div>${o.error ? `<button class="btn ghost sm" data-dis="${esc(o.opId)}">ทิ้ง</button>` : ''}</div>`).join('') || emptyMsg('ไม่มีงานค้าง')}</div>
       ${S.failed.length ? `<button class="btn line block" id="rt">ส่งงานที่ค้างอีกครั้ง</button>` : ''}
-      ${S.user?.isAdmin ? `<button class="btn line block" id="dg">ตรวจโครงสร้างฐานข้อมูล 18 แท็บ</button><div id="dgo"></div>` : ''}
+      ${S.user?.isAdmin ? `<button class="btn line block" id="dg">ตรวจโครงสร้างฐานข้อมูล</button><div id="dgo"></div>` : ''}
       <button class="btn line block" id="cc">ล้างแคชในเครื่อง (งานที่รอส่งไม่หาย)</button>
       <button class="btn line block" id="lo" style="color:var(--bad)">ออกจากระบบ</button></div>`,
     after(root) {
