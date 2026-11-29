@@ -62,7 +62,8 @@ export default function customer({ m, params, query }) {
 }
 
 function overview(m, c, st, hasGps) {
-  const lb = D.lastBillOf(m, c.id);
+  const recentBills = [...(m.billsByCust.get(c.id)||[])].slice(-2).reverse();
+  const lb = recentBills[0];
   const reg = D.regularItems(m, c.id, 8);
   const lastVisits = (m.visitsByCust.get(c.id) || []).filter(D.visitDone);
   const lv = lastVisits[lastVisits.length - 1];
@@ -80,7 +81,7 @@ function overview(m, c, st, hasGps) {
     <div class="card soft">${c.customerNote ? esc(c.customerNote).replace(/\n/g, '<br>') : '<span class="muted">ยังไม่มีบันทึกก่อนเข้าร้าน</span>'}</div>
     ${pre.length ? `<div class="banner" style="background:var(--blue-soft);color:var(--ink)">${pre.join('<div style="height:6px"></div>')}</div>` : ''}
     <div class="sec"><span>บิลล่าสุด</span>${lb ? `<a href="#/c/${encodeURIComponent(c.id)}?tab=history">ทั้งหมด</a>` : ''}</div>
-    ${lb ? `<div class="card" data-bill="${esc(lb.no)}" style="cursor:pointer"><div class="row between"><span class="b">บิล ${esc(lb.no)}</span><span class="b num">${D.money(D.billTotal(m, lb.no))} ฿</span></div><div class="xs muted">${fmtDate(lb.date)} · ${esc(lb.paymentTerm || '')}</div>${billLinesHtml(m, lb.no)}</div>` : emptyMsg('ยังไม่มีบิล')}
+    ${recentBills.length ? recentBills.map((b,i)=>`<div class="card" data-bill="${esc(b.no)}" style="cursor:pointer"><div class="row between"><span class="b">บิล ${esc(b.no)}</span><span class="b num">${D.money(D.billTotal(m,b.no))} ฿</span></div><div class="xs muted">${fmtDate(b.date)} · ${esc(b.paymentTerm||'')}</div>${i===0?billLinesHtml(m,b.no):''}</div>`).join('') : emptyMsg('ยังไม่มีบิล')}
     <div class="sec">สินค้าที่สั่งประจำ</div>
     ${reg.length ? `<div class="list">${reg.map(r => `<div class="li" style="cursor:default"><div class="grow"><div class="t" style="font-weight:500">${esc(r.name)}</div><div class="s">ซื้อ ${r.bills} บิล · ล่าสุด ${D.num(r.lastQty)} × ${D.money(r.lastPrice)}</div></div></div>`).join('')}</div>` : emptyMsg('ยังไม่มีข้อมูลสินค้าที่ซื้อซ้ำ')}
     <div class="sec">วันเกิด</div>
@@ -93,7 +94,7 @@ function overview(m, c, st, hasGps) {
   return {
     body,
     after(root) {
-      root.querySelector('[data-bill]')?.addEventListener('click', e => openBill(m, e.currentTarget.dataset.bill));
+      root.querySelectorAll('[data-bill]').forEach(el=>el.addEventListener('click',e=>openBill(m,e.currentTarget.dataset.bill)));
       root.querySelector('[data-pre-note]').onclick = () => {
         const form = sheet(`<h3>บันทึกก่อนเข้าร้าน</h3><textarea class="inp" aria-label="บันทึกก่อนเข้าร้าน" rows="4">${esc(c.customerNote || '')}</textarea><button class="btn grad block" data-save>บันทึก</button>`);
         const save = form.el.querySelector('[data-save]');
