@@ -13,7 +13,7 @@
     "run_worker_first": ["/api/*"]
   },
   "vars": {
-    "SPREADSHEET_ID": "1KbM5G_-O24NfRfiAX9eBcp9KBg_GjGXd7aUCKVdfkHY",
+    "SPREADSHEET_ID": "1EjkqW723p86HmZA9drFreGJ7OknsZECXJW2Ma4PMtok",
     "DATA_MODE": "sheets",
     "AUTH_MODE": "google"
   }
