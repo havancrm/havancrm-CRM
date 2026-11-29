@@ -1,5 +1,5 @@
 // Cloudflare Worker entry: static assets (public/) + /api/*.
-import { MemoryStore, SheetsStore, SchemaError } from './store.js';
+import { MemoryStore, SheetsStore, AppsScriptStore, SchemaError } from './store.js';
 import { authenticate, AuthError, loadAccess } from './auth.js';
 import { execBatch } from './exec.js';
 import { buildFixtures } from './fixtures.js';
@@ -16,6 +16,7 @@ function getStore(env) {
     if (!memStore) memStore = new MemoryStore(buildFixtures({ now: Date.now() }));
     return memStore;
   }
+  if (env.DATA_MODE === 'apps-script') return new AppsScriptStore(env);
   return new SheetsStore(env);
 }
 export function _resetMemory() { memStore = null; }
