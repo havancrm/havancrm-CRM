@@ -14,7 +14,7 @@ export const SCHEMA = {
   activities: ['activityId','customerId','type','at','refType','refId','note','updatedAt','data','opId'],
   gps: ['gpsId','customerId','at','lat','lng','accuracy','source','visitId','note','updatedAt','data','opId'],
   photos: ['photoId','customerId','visitId','at','fileId','folderId','photoType','caption','lat','lng','source','updatedAt','data','opId'],
-  ACCESS: ['email','active','note','role'],
+  ACCESS: ['email','active','role'],
   changes: ['at','entity','id','action','before','after','opId','deviceId','user'],
   systemSettings: ['id','updatedAt','data'],
   IMPORT_BATCHES: ['batchId','at','kind','fileName','fileHash','source','format','status','summary','user','deviceId'],
