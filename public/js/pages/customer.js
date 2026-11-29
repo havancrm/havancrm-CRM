@@ -69,7 +69,7 @@ function overview(m, c, st, hasGps) {
   const bd = daysToBirthday(c.birthday, m.today);
   const gpsRows = m.gpsByCust.get(c.id) || [];
   const lastGps = gpsRows[gpsRows.length - 1];
-  const fileIds = String(c.storePhotoFileIds || '').split(',').map(s => s.trim()).filter(Boolean);
+  const fileIds = (m.raw.photos || []).filter(p=>p.customerId===c.id && p.photoType==='store' && p.fileId && !p.deletedAt).map(p=>p.fileId);
   const cyc = st.status === 'closed' ? 'เลิกกิจการ' : !st.eligible ? 'ยังไม่มีรอบ' : st.dueDiff < 0 ? `<b class="rd">เกินรอบ ${-st.dueDiff} วัน</b> (ครบรอบ ${fmtDate(st.dueDate)})` : st.dueDiff === 0 ? '<b>ถึงรอบวันนี้</b>' : `ถึงรอบ ${fmtDate(st.dueDate)} (อีก ${st.dueDiff} วัน)`;
   const pre = [c.specialConditions && `<div><b>เงื่อนไขพิเศษ</b><br>${esc(c.specialConditions)}</div>`, c.storeHours && `<div class="sm muted">เวลาเปิด-ปิด ${esc(c.storeHours)}</div>`, lv?.note && `<div class="sm muted">เข้าพบล่าสุด ${fmtDate(D.dateOf(lv.at))}: ${esc(lv.note)}</div>`].filter(Boolean);
   const body = `
@@ -77,7 +77,7 @@ function overview(m, c, st, hasGps) {
       <div class="sm" style="margin-top:4px">รอบลูกค้า: ${cyc}</div>
       <div class="row between sm muted" style="margin-top:6px"><span>${st.bills} บิล · ยอดรวม ${D.money(st.total)} ฿</span><span>เข้าพบล่าสุด ${st.lastVisit ? fmtDate(st.lastVisit) : 'ยังไม่เคย'}</span></div></div>
     <div class="sec"><span>บันทึกก่อนเข้าร้าน</span><button class="btn ghost sm" data-pre-note>${icon('plus')} เพิ่มบันทึก</button></div>
-    <div class="card soft">${c.keepNote ? esc(c.keepNote).replace(/\n/g, '<br>') : '<span class="muted">ยังไม่มีบันทึกก่อนเข้าร้าน</span>'}</div>
+    <div class="card soft">${c.customerNote ? esc(c.customerNote).replace(/\n/g, '<br>') : '<span class="muted">ยังไม่มีบันทึกก่อนเข้าร้าน</span>'}</div>
     ${pre.length ? `<div class="banner" style="background:var(--blue-soft);color:var(--ink)">${pre.join('<div style="height:6px"></div>')}</div>` : ''}
     <div class="sec"><span>บิลล่าสุด</span>${lb ? `<a href="#/c/${encodeURIComponent(c.id)}?tab=history">ทั้งหมด</a>` : ''}</div>
     ${lb ? `<div class="card" data-bill="${esc(lb.no)}" style="cursor:pointer"><div class="row between"><span class="b">บิล ${esc(lb.no)}</span><span class="b num">${D.money(D.billTotal(m, lb.no))} ฿</span></div><div class="xs muted">${fmtDate(lb.date)} · ${esc(lb.paymentTerm || '')}</div>${billLinesHtml(m, lb.no)}</div>` : emptyMsg('ยังไม่มีบิล')}
@@ -95,12 +95,12 @@ function overview(m, c, st, hasGps) {
     after(root) {
       root.querySelector('[data-bill]')?.addEventListener('click', e => openBill(m, e.currentTarget.dataset.bill));
       root.querySelector('[data-pre-note]').onclick = () => {
-        const form = sheet(`<h3>บันทึกก่อนเข้าร้าน</h3><textarea class="inp" aria-label="บันทึกก่อนเข้าร้าน" rows="4">${esc(c.keepNote || '')}</textarea><button class="btn grad block" data-save>บันทึก</button>`);
+        const form = sheet(`<h3>บันทึกก่อนเข้าร้าน</h3><textarea class="inp" aria-label="บันทึกก่อนเข้าร้าน" rows="4">${esc(c.customerNote || '')}</textarea><button class="btn grad block" data-save>บันทึก</button>`);
         const save = form.el.querySelector('[data-save]');
         save.onclick = async () => {
           save.disabled = true;
           try {
-            await enqueue('customer.update', { customerId: c.id, patch: { keepNote: form.el.querySelector('textarea').value.trim() } });
+            await enqueue('customer.update', { customerId: c.id, patch: { customerNote: form.el.querySelector('textarea').value.trim() } });
             form.close();
             toast('บันทึกแล้ว');
           } catch (error) {
@@ -119,7 +119,7 @@ function info(m, c, phones, labels) {
   const row = (k, v) => (v ? `<dt>${k}</dt><dd>${esc(v).replace(/\n/g, '<br>')}</dd>` : '');
   const temp = D.isTempId(c.id) ? `<div class="banner" style="margin-bottom:10px"><b>ร้านนี้ยังไม่มีรหัสจากระบบบัญชี</b> (รหัสชั่วคราว ${esc(c.id)}) ${S.user?.isAdmin ? `<button class="btn sm" id="assign" style="margin-top:8px">ผูกรหัสบัญชี</button>` : '· ให้ผู้ดูแลผูกรหัสเมื่อมีรหัสบัญชี'}</div>` : '';
   return `${temp}<div class="row between"><div class="sec" style="margin:0">ข้อมูลลูกค้า</div><button class="btn ghost sm" id="edit">${icon('edit')} แก้ไข</button></div>
-    <dl class="kv">${row('รหัส', c.id)}${row('ชื่อร้าน', c.name)}${row('ประเภท', c.type)}${row('ผู้ติดต่อ', c.contactName)}${row('เบอร์โทร', phones.join(', '))}${row('LINE', c.lineId)}${row('ที่อยู่', c.address)}${row('เวลาเปิด-ปิด', c.storeHours)}${row('เงื่อนไขชำระ', c.paymentTerm)}${row('เสมียนบิล', c.billClerk)}${row('ป้ายกำกับ', labels.join(', '))}${row('บันทึกก่อนเข้าร้าน', c.keepNote)}${row('หมายเหตุลูกค้า', c.customerNote)}${row('เงื่อนไขพิเศษ', c.specialConditions)}${row('วันเกิด', c.birthday)}${row('แผนที่', c.mapLink)}</dl>
+    <dl class="kv">${row('รหัส', c.id)}${row('ชื่อร้าน', c.name)}${row('ประเภท', c.type)}${row('ผู้ติดต่อ', c.contactName)}${row('เบอร์โทร', phones.join(', '))}${row('LINE', c.lineId)}${row('ที่อยู่', c.address)}${row('เวลาเปิด-ปิด', c.storeHours)}${row('เงื่อนไขชำระ', c.paymentTerm)}${row('เสมียนบิล', c.billClerk)}${row('ป้ายกำกับ', labels.join(', '))}${row('บันทึกก่อนเข้าร้าน', c.customerNote)}${row('เงื่อนไขพิเศษ', c.specialConditions)}${row('วันเกิด', c.birthday)}${row('แผนที่', c.gpsLat && c.gpsLng ? `https://www.google.com/maps?q=${c.gpsLat},${c.gpsLng}` : '')}</dl>
     <div class="sec">เอกสาร / ภาษี</div>
     <dl class="kv">${row('ใบกำกับภาษี', c.taxInvoiceRequired)}${row('ชื่อใบกำกับ', c.taxName)}${row('ที่อยู่ใบกำกับ', c.taxAddress)}${row('สาขา', c.taxBranch)}${row('เลขผู้เสียภาษี', c.taxId)}${row('ใบเสร็จ', c.receiptRequired)}${row('หมายเหตุเอกสาร', c.documentNote)}</dl>`;
 }
@@ -163,7 +163,7 @@ function visitsTab(m, c) {
   const recordId = ({ k, v }) => k === 'act' ? (v.type === 'โน้ต' ? v.activityId : '') : v.taskId || v.visitId;
   const row = e => {
     const [t, cls] = badge(e), v = e.v;
-    const time = D.parseJson(v.data).time;
+    const time = (String(v.dueAt || '').slice(11,16) === '00:00' ? '' : String(v.dueAt || '').slice(11,16));
     const when = e.k === 'task' ? 'นัด ' + fmtDate(v.dueAt) + (time ? ' · ' + esc(time) : '') : e.k === 'planned' ? 'นัด ' + fmtDate(v.plannedAt) : fmtDateTime(e.t);
     const note = e.k === 'task' || e.k === 'taskdone' ? v.note || v.title : v.note;
     return `<div class="li" style="cursor:default;align-items:flex-start"><div class="grow"><div class="row"><span class="badge ${cls}">${esc(t)}</span><span class="xs faint">${when}</span></div>
@@ -195,7 +195,7 @@ function editFieldRecord(customerId, { k, v }) {
   const title = k === 'act' ? 'โน้ต' : task || k === 'planned' ? 'นัดหมาย' : 'บันทึกเข้าพบ';
   const scheduled = k === 'task' || k === 'planned';
   const dates = scheduled ? `<div class="row"><label class="field grow"><span>วันที่นัด</span><input class="inp" type="date" data-date value="${esc(D.dateOf(task ? v.dueAt : v.plannedAt))}"></label>
-    ${task ? `<label class="field grow"><span>เวลา</span><input class="inp" type="time" data-time value="${esc(D.parseJson(v.data).time || '')}"></label>` : ''}</div>` : '';
+    ${task ? `<label class="field grow"><span>เวลา</span><input class="inp" type="time" data-time value="${esc((String(v.dueAt || '').slice(11,16) === '00:00' ? '' : String(v.dueAt || '').slice(11,16)) || '')}"></label>` : ''}</div>` : '';
   const form = sheet(`<h3>แก้ไข${title}</h3><div class="stack"><label class="field"><span>รายละเอียด</span><textarea class="inp" rows="4">${esc(v.note || '')}</textarea></label>${dates}
     <div class="row"><button class="btn ghost" data-remove>ลบรายการ</button><button class="btn grad grow" data-save>บันทึก</button></div></div>`);
   const buttons = [...form.el.querySelectorAll('[data-save],[data-remove]')];
