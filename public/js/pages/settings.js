@@ -241,7 +241,7 @@ async function runChunks(out, pr, batch, chunks, btn, extraOps = []) {
       const r = await api('/api/ops', { method: 'POST', body: { deviceId: S.deviceId, ops: [{ type: 'import.commit', dataset: S.health?.dataset, opId: `${batch.batchId}-${i}`, at: Date.now(), payload: { first: i === 0, batch, ...chunks[i] } }] } });
       const res = r.results[0]; if (res.status === 'error') throw new Error(res.message);
     }
-    for (const [i, op] of extraOps.entries()) { pr.textContent = `ผูกรหัส ${i + 1}/${extraOps.length}…`; const r = await api('/api/ops', { method: 'POST', body: { deviceId: S.deviceId, ops: [{ ...op, opId: `${batch.batchId}-L${i}`, at: Date.now() }] } }); if (r.results[0].status === 'error') throw new Error(r.results[0].message); }
+    for (const [i, op] of extraOps.entries()) { pr.textContent = `ผูกรหัส ${i + 1}/${extraOps.length}…`; const r = await api('/api/ops', { method: 'POST', body: { deviceId: S.deviceId, ops: [{ ...op, dataset: S.health?.dataset, opId: `${batch.batchId}-L${i}`, at: Date.now() }] } }); if (r.results[0].status === 'error') throw new Error(r.results[0].message); }
     pr.innerHTML = '<span style="color:var(--ok)">นำเข้าเรียบร้อย กำลังโหลดข้อมูลใหม่…</span>'; await refresh(); toast('นำเข้าเรียบร้อย'); location.hash = '#/settings/imports';
   } catch (er) { pr.innerHTML = `<span style="color:var(--bad)">หยุดที่ผิดพลาด: ${esc(er.message)} (รายการที่นำเข้าไปแล้วไม่ซ้ำเมื่อลองใหม่)</span>`; btn.disabled = false; }
 }
