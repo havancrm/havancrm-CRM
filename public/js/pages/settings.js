@@ -1,7 +1,7 @@
 import * as D from '../shared/domain.js';
 import { rowsToObjects, TABS, TOTAL_COLUMNS } from '../shared/schema.js';
 import { esc, icon, fmtDate, fmtDateTime, toast, confirmBox, sheet, download, debounce, uuid } from '../ui.js';
-import { S, api, enqueue, flush, retryFailed, discardOp, refresh, clearCache, logout, pendingCount } from '../data.js';
+import { S, api, enqueue, flush, retryFailed, discardOp, refresh, clearCache, logout, pendingCount, readImportJournal, saveImportJournal, clearImportJournal } from '../data.js';
 import { VERSION } from '../version.js';
 import { emptyMsg, pager, bindPager, openBill, openProduct } from './common.js';
 import { parseBills, parseCustomers, analyzeBills, analyzeCustomers, decodeBuffer, detectKind, sha256Hex } from '../ttx.js';
@@ -167,9 +167,17 @@ function importPage({ m }) {
   return {
     title: 'นำเข้า TTX',
     html: `<div class="stack">${adminOnly()}<div class="banner" style="background:var(--blue-soft);color:var(--ink)">รองรับไฟล์ TTX ของระบบบัญชี 2 แบบ: <b>รายงานการขายรายบิล</b> และ <b>รายงานลูกค้า</b> (cp874) · นำเข้าเฉพาะที่ยังไม่มีในฐาน ไม่เขียนทับของเดิม · ไฟล์เดิมซ้ำถูกปฏิเสธ · รายการผิดปกติเก็บในประวัติการเปลี่ยนแปลง</div>
-      <label class="btn line block" for="tf">${icon('import')} เลือกไฟล์ TTX</label><input type="file" id="tf" accept=".ttx,.txt,.csv,.tsv,text/*" class="hide" ${S.user?.isAdmin ? '' : 'disabled'}><div id="ti"></div></div>`,
-    after(root) {
+      <label class="btn line block" for="tf">${icon('import')} เลือกไฟล์ TTX</label><input type="file" id="tf" accept=".ttx,.txt,.csv,.tsv,text/*" class="hide" ${S.user?.isAdmin ? '' : 'disabled'}><div id="resume-import"></div><div id="ti"></div></div>`,
+    async after(root) {
       const out = root.querySelector('#ti');
+      const picker=root.querySelector("#tf");
+      const pending=await readImportJournal();
+      if(pending){
+        picker.disabled=true;
+        const panel=root.querySelector("#resume-import");
+        panel.innerHTML=`<div class="banner warn">มีงานนำเข้าค้าง: ${esc(pending.batch.fileName)} · ${pending.next||0}/${pending.chunks.length+pending.extraOps.length} ขั้นตอน</div><button class="btn grad block" id="resume-ttx">นำเข้าต่อ</button><div id="resume-progress" class="xs muted"></div>`;
+        panel.querySelector("#resume-ttx").onclick=e=>runChunks(out,panel.querySelector("#resume-progress"),pending.batch,pending.chunks,e.target,pending.extraOps,pending);
+      }
       root.querySelector('#tf').onchange = async e => {
         const f = e.target.files[0]; if (!f) return;
         out.innerHTML = '<div class="empty">กำลังอ่านไฟล์…</div>';
@@ -235,14 +243,21 @@ async function analyzeFile(f, m, out) {
     };
   }
 }
-async function runChunks(out, pr, batch, chunks, btn, extraOps = []) {
+async function runChunks(out, pr, batch, chunks, btn, extraOps = [], recovered = null) {
+  btn.disabled=true;
   try {
-    for (let i = 0; i < chunks.length; i++) {
+    const previous=await readImportJournal();
+    if(previous && previous.batch.batchId!==batch.batchId)throw new Error('มีงานนำเข้าค้าง กรุณานำเข้าต่อให้เสร็จก่อน');
+    let journal=previous||recovered||{batch,chunks,extraOps,next:0,at:Date.now()};
+    journal=await saveImportJournal(journal);
+    for (let i = journal.next; i < chunks.length; i++) {
       pr.textContent = `กำลังนำเข้า ${i + 1}/${chunks.length}…`;
-      const r = await api('/api/ops', { method: 'POST', body: { deviceId: S.deviceId, ops: [{ type: 'import.commit', dataset: S.health?.dataset, opId: `${batch.batchId}-${i}`, at: Date.now(), payload: { first: i === 0, batch, ...chunks[i] } }] } });
-      const res = r.results[0]; if (res.status === 'error') throw new Error(res.message);
+      const r = await api('/api/ops', { method: 'POST', body: { deviceId: S.deviceId, ops: [{ type: 'import.commit', dataset: S.health?.dataset, opId: `${batch.batchId}-${i}`, at: journal.at, payload: { first: i === 0, batch, ...chunks[i] } }] } });
+      const res = r.results[0]; if (!['ok','duplicate'].includes(res.status)) throw new Error(res.message||'ไม่ได้รับการยืนยัน');
+      journal=await saveImportJournal({...journal,next:i+1});
     }
-    for (const [i, op] of extraOps.entries()) { pr.textContent = `ผูกรหัส ${i + 1}/${extraOps.length}…`; const r = await api('/api/ops', { method: 'POST', body: { deviceId: S.deviceId, ops: [{ ...op, dataset: S.health?.dataset, opId: `${batch.batchId}-L${i}`, at: Date.now() }] } }); if (r.results[0].status === 'error') throw new Error(r.results[0].message); }
+    for (const [i, op] of extraOps.entries()) { if(chunks.length+i<journal.next)continue; pr.textContent = `ผูกรหัส ${i + 1}/${extraOps.length}…`; const r = await api('/api/ops', { method: 'POST', body: { deviceId: S.deviceId, ops: [{ ...op, dataset: S.health?.dataset, opId: `${batch.batchId}-L${i}`, at: journal.at }] } }); if (!['ok','duplicate'].includes(r.results[0].status)) throw new Error(r.results[0].message||'ไม่ได้รับการยืนยัน'); journal=await saveImportJournal({...journal,next:chunks.length+i+1}); }
+    await clearImportJournal();
     pr.innerHTML = '<span style="color:var(--ok)">นำเข้าเรียบร้อย กำลังโหลดข้อมูลใหม่…</span>'; await refresh(); toast('นำเข้าเรียบร้อย'); location.hash = '#/settings/imports';
   } catch (er) { pr.innerHTML = `<span style="color:var(--bad)">หยุดที่ผิดพลาด: ${esc(er.message)} (รายการที่นำเข้าไปแล้วไม่ซ้ำเมื่อลองใหม่)</span>`; btn.disabled = false; }
 }
