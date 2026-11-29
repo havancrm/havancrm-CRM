@@ -204,3 +204,33 @@ export class SheetsStore {
     return { fileId: (await r.json()).id, folderId: folder };
   }
 }
+
+/** Apps Script bridge; same dataset and store interface as SheetsStore. */
+export class AppsScriptStore {
+  constructor(env){
+    this.env=env;this.mode='sheets';this.id=env.SPREADSHEET_ID;this._headers=new Map();
+    if(!this.id||!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(env.CRM_BRIDGE_URL||'')||!env.CRM_BRIDGE_SECRET)throw new SchemaError('ยังไม่ได้ตั้งค่าการเชื่อม Apps Script ของ CRM');
+  }
+  async request(op,args={}){
+    const payload=JSON.stringify({dataset:this.id,op,...args}),ts=Date.now(),nonce=crypto.randomUUID();
+    const enc=new TextEncoder(),key=await crypto.subtle.importKey('raw',enc.encode(this.env.CRM_BRIDGE_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+    const sig=b64u(await crypto.subtle.sign('HMAC',key,enc.encode(ts+'.'+nonce+'.'+payload)));
+    const r=await fetch(this.env.CRM_BRIDGE_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({payload,ts,nonce,sig}),redirect:'follow'});
+    if(!r.ok)throw new SchemaError('Apps Script HTTP '+r.status);
+    const j=await r.json();if(!j.ok)throw new SchemaError('Apps Script: '+String(j.error||'unknown').slice(0,200));return j.data;
+  }
+  async headers(tab){if(!this._headers.has(tab)){const h=await this.request('headers',{tab});const c=checkHeaders(tab,h);if(!c.ok)throw new SchemaError('แท็บ '+tab+' ขาดคอลัมน์: '+c.missing.join(', '));this._headers.set(tab,h);}return this._headers.get(tab);}
+  async matrix(tab){const m=await this.request('matrix',{tab});const c=checkHeaders(tab,m[0]||[]);if(!c.ok)throw new SchemaError('Invalid headers: '+tab);return m;}
+  async table(tab){return rowsToObjects(await this.matrix(tab));}
+  async batchGet(tabs){return this.request('batch',{tabs});}
+  async batchGetRaw(tabs){return new Response(JSON.stringify(await this.batchGet(tabs)),{headers:{'content-type':'application/json'}});}
+  async headerRows(tabs){return this.request('headerRows',{tabs});}
+  async column(tab,header){return this.request('column',{tab,header});}
+  async getRow(tab,row){const h=await this.headers(tab),r=await this.request('getRow',{tab,row});return Object.fromEntries(h.map((k,i)=>[k,String(r[i]??'')]));}
+  async appendRows(tab,objs){if(!objs.length)return;const h=await this.headers(tab);await this.request('append',{tab,values:objs.map(o=>h.map(k=>cellValue(tab,k,o[k])))});}
+  async updateRow(tab,row,patch){return this.updateRows(tab,[{row,patch}]);}
+  async updateRows(tab,list){if(!list.length)return;const h=await this.headers(tab);await this.request('update',{tab,list:list.map(({row,patch})=>({row,patch:Object.fromEntries(Object.entries(patch).map(([k,v])=>{if(!h.includes(k))throw new SchemaError('Missing column '+k);return [k,cellValue(tab,k,v)];}))}))});}
+  async deleteRows(tab,rows){if(rows.length)await this.request('delete',{tab,rows});}
+  async fetchPhoto(fileId){const j=await this.request('photoGet',{fileId});return new Response(Uint8Array.from(atob(j.base64),c=>c.charCodeAt(0)),{headers:{'content-type':j.mime}});}
+  async uploadPhoto({base64,mime,name}){return this.request('photoPut',{base64,mime,name});}
+}
