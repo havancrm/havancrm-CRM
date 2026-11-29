@@ -9,7 +9,7 @@ function doPost(e){
  try{
  const p=JSON.parse(e.postData.contents),secret=PropertiesService.getScriptProperties().getProperty('CRM_BRIDGE_SECRET');
  if(!secret||typeof p.payload!=='string'||!Number.isFinite(p.ts)||Math.abs(Date.now()-p.ts)>60000||typeof p.nonce!=='string'||!/^[a-f0-9-]{36}$/.test(p.nonce))return out({ok:false,error:'unauthorized'});
- const sig=Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(p.ts+'.'+p.nonce+'.'+p.payload,secret)).replace(/=+$/,'');
+ const sig=Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(p.ts+'.'+p.nonce+'.'+p.payload,secret,Utilities.Charset.UTF_8)).replace(/=+$/,'');
  if(!equal(sig,p.sig))return out({ok:false,error:'unauthorized'});
  lock=LockService.getScriptLock();lock.waitLock(20000);
  const cache=CacheService.getScriptCache();if(cache.get(p.nonce))return out({ok:false,error:'replay'});cache.put(p.nonce,'1',180);
