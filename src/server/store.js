@@ -8,7 +8,7 @@ const colLetter = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26
 
 function cellValue(tab, header, v) {
   if (v === undefined || v === null) return '';
-  if (tab === 'customers' && header === 'activeFlag' && /^(true|false)$/i.test(String(v))) return String(v).toLowerCase() === 'true';
+  if ((['customers','products'].includes(tab) && header === 'activeFlag' || tab === 'ACCESS' && header === 'active') && /^(true|false)$/i.test(String(v))) return String(v).toLowerCase() === 'true';
   if (typeof v === 'object') return JSON.stringify(v);
   if (NUMERIC_COLS[tab]?.includes(header) && String(v).trim() !== '' && Number.isFinite(Number(v))) return Number(v);
   return String(v);
@@ -37,7 +37,7 @@ export class MemoryStore {
   async batchGet(tabs) { return { valueRanges: tabs.map(t => ({ range: `${t}!A1:Z${this.tabs[t].length}`, majorDimension: 'ROWS', values: this.tabs[t].map(r => r.slice()) })) }; }
   async headerRows(tabs) { return tabs.map(t => ({ tab: t, header: this.tabs[t][0] })); }
   async column(tab, header) {
-    const h = await this.headers(tab); const i = h.indexOf(header);
+    const h = await this.headers(tab); const i = h.indexOf(header); if (i < 0) throw new SchemaError(`ไม่พบคอลัมน์ ${header} ใน ${tab}`);
     return this.tabs[tab].slice(1).map(r => (r[i] === undefined ? '' : String(r[i])));
   }
   async getRow(tab, rowNo) {
@@ -136,7 +136,7 @@ export class SheetsStore {
     return tabs.map((t, i) => ({ tab: t, header: (j.valueRanges[i].values || [[]])[0] || [] }));
   }
   async column(tab, header) {
-    const h = await this.headers(tab); const i = h.indexOf(header); const L = colLetter(i);
+    const h = await this.headers(tab); const i = h.indexOf(header); if (i < 0) throw new SchemaError(`ไม่พบคอลัมน์ ${header} ใน ${tab}`); const L = colLetter(i);
     const j = await this._json(`/values/${this._q(tab)}!${L}2:${L}?majorDimension=COLUMNS`);
     const col = (j.values && j.values[0]) || [];
     return col.map(v => (v === undefined || v === null ? '' : String(v)));
