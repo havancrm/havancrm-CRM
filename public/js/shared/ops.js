@@ -3,6 +3,7 @@
 // (optimistic UI / offline queue). Rows follow the conventions aCRM already wrote into this sheet
 // (Thai activity types, visit status COMPLETED, follow-up tasks type "ติดตาม", order status รอส่ง/ส่งแล้ว ...).
 // Every row that has an opId column gets a deterministic opId so a re-sent op is detected and skipped.
+import { SCHEMA } from './schema.js';
 import { nowIso, num, parseJson, todayStr, dayNum, dayStr, ORDER_ST_LIST, ORDER_ST, tempCustomerId, isTempId, NEW_PREFIX } from './domain.js';
 
 export const CUSTOMER_EDITABLE = ['name','type','address','contactName','paymentTerm','billClerk','activeFlag','lineId','keepNote','customerNote','specialConditions','storeHours','taxInvoiceRequired','taxName','taxAddress','taxBranch','taxId','receiptRequired','documentNote','birthday'];
@@ -23,7 +24,7 @@ const timeOfDay = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
 const isDate = date => /^\d{4}-\d{2}-\d{2}$/.test(date) && dayStr(dayNum(date)) === date;
 const dueStamp = d => `${String(d).slice(0, 10)} 00:00:00`;          // same text form aCRM used in tasks.dueAt
 
-export function expandOp(op, ctx) {
+function expandLegacyOp(op, ctx) {
   need(op && typeof op === 'object', 'op ไม่ถูกต้อง');
   need(str(op.opId).length >= 8, 'opId ต้องมีอย่างน้อย 8 ตัวอักษร');
   const p = op.payload || {};
@@ -339,4 +340,75 @@ export function applyMutationsLocal(raw, mutations) {
       default: break;   // guardDuplicate / mustNotExist / logOnly: server-side only
     }
   }
+}
+
+// Map all writes before both the server and the offline mirror see them.
+export function expandOp(op, ctx) {
+  const ex = expandLegacyOp(op, ctx);
+  const ts = nowIso(ctx.now), by = ctx.by || ctx.user || '';
+  const events = {visits:'visitId',tasks:'taskId',activities:'activityId',gps:'gpsId'};
+  const clean = (tab,row) => Object.fromEntries(Object.entries(row || {}).filter(([k])=>SCHEMA[tab]?.includes(k)));
+  const mapped = [];
+  for (const original of ex.mutations) {
+    const m = {...original}, old = m.tab;
+    if (old === 'IMPORT_REVIEW') throw new OpError('ต้องตรวจรายการนำเข้าที่มีข้อสงสัยก่อนบันทึก', 'review_required');
+    if (old === 'customers' && m.op === 'appendCsv' && m.field === 'storePhotoFileIds') continue;
+    if (old === 'systemSettings' && m.op === 'mergeSettings') {
+      for (const [key,value] of Object.entries(m.data)) mapped.push({tab:old,op:'upsert',key:{col:'key',val:key},row:{key,value:String(value),updatedAt:ts},log:true});
+      continue;
+    }
+    if (events[old]) {
+      // Visits and tasks already hold their own note and time, so don't append a second copy.
+      if (old === 'activities' && m.row && ['visit','task'].includes(m.row.refType)) continue;
+      if (old === 'gps' && op.type === 'visit.log') continue;
+      m.tab = 'field_events';
+      const id = events[old];
+      const row = r => {
+        const data = parseJson(r.data,{});
+        return clean('field_events',{...r,eventId:r[id],type:old==='visits'?'เข้าพบ':old==='tasks'?'ติดตาม':old==='gps'?'พิกัด':r.type,
+          dueAt:r.dueAt ? (data.time ? String(r.dueAt).slice(0,10)+' '+data.time+':00' : r.dueAt) : r.plannedAt,
+          at:r.at||r.createdAt||ts,parentEventId:old==='gps'?r.visitId:old==='activities'&&['visit','task'].includes(r.refType)?r.refId:'',
+          gpsAccuracy:old==='visits'?str(op.payload?.accuracy):r.accuracy,gpsSource:r.source,createdAt:r.createdAt||ts,createdBy:by});
+      };
+      if (m.row) m.row = row(m.row);
+      if (m.rows) m.rows = m.rows.map(row);
+      if (m.key?.col === id) m.key = {...m.key,col:'eventId'};
+      if (m.col === id) m.col = 'eventId';
+      if (m.patch) {
+        const patch = {...m.patch};
+        if (patch.plannedAt !== undefined) patch.dueAt = patch.plannedAt;
+        if (m.mergeData?.time && patch.dueAt) patch.dueAt = String(patch.dueAt).slice(0,10)+' '+m.mergeData.time+':00';
+        if (patch.type === 'ลบ') { delete patch.type; patch.deletedAt = ts; }
+        m.patch = clean(m.tab,patch); delete m.mergeData;
+      }
+    }
+    if (old === 'customer_phones' || old === 'customer_labels') {
+      const field = old === 'customer_phones'?'phone':'label';
+      if (m.cols) m.cols=['customerId',field];
+      if (m.rows) m.rows=[...new Map(m.rows.map(r=>[r.customerId+'|'+r[field],{customerId:r.customerId,[field]:r[field],updatedAt:ts}])).values()];
+    }
+    if (old === 'customers') {
+      if (m.rows) m.rows=m.rows.map(r=>({...r,activeFlag:r.activeFlag||'TRUE',createdAt:r.createdAt||ts,updatedAt:ts}));
+      if (m.patch) {
+        m.patch={...m.patch,updatedAt:ts};
+        if (m.patch.gpsLat!==undefined) {m.patch.gpsAccuracy=str(op.payload?.accuracy);m.patch.gpsUpdatedAt=ts;}
+        if (m.patch.keepNote!==undefined) { if (m.patch.customerNote===undefined) m.patch.customerNote=m.patch.keepNote;delete m.patch.keepNote; }
+      }
+    }
+    if (old === 'photos' && m.row) m.row={...m.row,eventId:m.row.visitId,createdBy:by};
+    if (old === 'orders' && m.row) {m.row={...m.row,createdAt:ts};m.keepOnUpdate=['createdBy','createdAt'];}
+    if (old === 'bills' && m.rows) m.rows=m.rows.map(r=>({...r,sourceBatchId:op.payload?.batch?.batchId,total:String((op.payload?.items||[]).filter(i=>String(i.billNo)===String(r.no)).reduce((a,i)=>a+num(i.amount),0))}));
+    if (old === 'bill_items' && m.rows) m.rows=m.rows.map(r=>({...r,unit:str((op.payload?.items||[]).find(i=>String(i.billNo)===String(r.billNo)&&String(i.line)===String(r.line))?.unit)}));
+    if (!SCHEMA[m.tab]) throw new OpError('ไม่พบตาราง '+m.tab);
+    if (m.row) m.row=clean(m.tab,m.row);
+    if (m.rows) m.rows=m.rows.map(r=>clean(m.tab,r));
+    if (m.patch) m.patch=clean(m.tab,m.patch);
+    mapped.push(m);
+  }
+  // Customer code reassignment must touch field_events once, not once per old view.
+  const mutations=mapped.filter((m,i)=>m.op!=='updateAll'||mapped.findIndex(x=>x.op===m.op&&x.tab===m.tab&&x.col===m.col)===i);
+  const dedupe={...ex.dedupe};
+  if (events[dedupe.tab]) dedupe.tab='field_events';
+  if (['task.complete','visit.complete'].includes(op.type)) {dedupe.tab='changes';dedupe.id=op.opId;for(const m of mutations) if(m.op==='update')m.log=true;}
+  return {...ex,mutations,dedupe};
 }
