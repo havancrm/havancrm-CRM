@@ -1,6 +1,6 @@
-// Single source of truth for the 18 CRM tabs / 178 columns.
+// Single source of truth for the current physical CRM sheet headers.
 // Data is always read/written by HEADER NAME - never by fixed column position.
-export const SCHEMA = {
+export const LEGACY_SCHEMA = {
   customers: ['id','name','type','address','contactName','paymentTerm','billClerk','activeFlag','gpsLat','gpsLng','mapLink','lineId','keepNote','customerNote','specialConditions','storeHours','taxInvoiceRequired','taxName','taxAddress','taxBranch','taxId','receiptRequired','documentNote','photoFolderId','storePhotoFileIds','birthday'],
   customer_phones: ['customerId','seq','phone'],
   customer_labels: ['customerId','seq','label'],
@@ -20,6 +20,180 @@ export const SCHEMA = {
   IMPORT_BATCHES: ['batchId','at','kind','fileName','fileHash','source','format','status','summary','user','deviceId'],
   IMPORT_REVIEW: ['reviewId','batchId','sourceFile','entityType','sourceKey','issueCode','severity','sourceValue','existingValue','suggestedAction','status','reviewedBy','reviewedAt','resolutionNote','createdAt'],
 };
+
+export const CRM_SCHEMA = {
+  "customers": [
+    "id",
+    "name",
+    "type",
+    "address",
+    "contactName",
+    "paymentTerm",
+    "billClerk",
+    "activeFlag",
+    "lineId",
+    "birthday",
+    "customerNote",
+    "specialConditions",
+    "storeHours",
+    "taxInvoiceRequired",
+    "taxName",
+    "taxAddress",
+    "taxBranch",
+    "taxId",
+    "receiptRequired",
+    "documentNote",
+    "gpsLat",
+    "gpsLng",
+    "inactiveReason",
+    "gpsAccuracy",
+    "gpsUpdatedAt",
+    "createdAt",
+    "updatedAt"
+  ],
+  "customer_phones": [
+    "customerId",
+    "phone",
+    "updatedAt"
+  ],
+  "customer_labels": [
+    "customerId",
+    "label",
+    "updatedAt"
+  ],
+  "products": [
+    "code",
+    "name",
+    "unit",
+    "price",
+    "productGroup",
+    "activeFlag",
+    "createdAt",
+    "updatedAt"
+  ],
+  "bills": [
+    "no",
+    "date",
+    "customerId",
+    "salesperson",
+    "openedBy",
+    "paymentTerm",
+    "vatMode",
+    "discountAmount",
+    "vatAmount",
+    "total",
+    "status",
+    "sourceBatchId"
+  ],
+  "bill_items": [
+    "billNo",
+    "line",
+    "code",
+    "name",
+    "unit",
+    "qty",
+    "price",
+    "amount"
+  ],
+  "orders": [
+    "no",
+    "date",
+    "customerId",
+    "paymentTerm",
+    "vatMode",
+    "status",
+    "billNo",
+    "note",
+    "createdBy",
+    "updatedAt",
+    "eventId",
+    "createdAt",
+    "opId",
+    "version"
+  ],
+  "order_items": [
+    "orderNo",
+    "line",
+    "code",
+    "name",
+    "unit",
+    "qty",
+    "price",
+    "amount"
+  ],
+  "field_events": [
+    "eventId",
+    "customerId",
+    "type",
+    "at",
+    "title",
+    "note",
+    "dueAt",
+    "status",
+    "completedAt",
+    "outcome",
+    "owner",
+    "lat",
+    "lng",
+    "updatedAt",
+    "priority",
+    "parentEventId",
+    "gpsAccuracy",
+    "gpsSource",
+    "createdAt",
+    "createdBy",
+    "opId",
+    "deletedAt",
+    "version"
+  ],
+  "photos": [
+    "photoId",
+    "customerId",
+    "eventId",
+    "at",
+    "fileId",
+    "photoType",
+    "caption",
+    "createdBy",
+    "updatedAt",
+    "deletedAt",
+    "opId"
+  ],
+  "ACCESS": [
+    "email",
+    "active",
+    "role"
+  ],
+  "systemSettings": [
+    "key",
+    "value",
+    "updatedAt"
+  ],
+  "IMPORT_BATCHES": [
+    "batchId",
+    "at",
+    "kind",
+    "fileName",
+    "fileHash",
+    "status",
+    "user"
+  ],
+  "changes": [
+    "changeId",
+    "at",
+    "entity",
+    "entityId",
+    "action",
+    "before",
+    "after",
+    "user",
+    "opId",
+    "deviceId",
+    "version"
+  ]
+};
+// Physical mapping is staged separately until read/write migration passes.
+export const SCHEMA = LEGACY_SCHEMA;
 export const TABS = Object.keys(SCHEMA);
 export const TOTAL_COLUMNS = TABS.reduce((n, t) => n + SCHEMA[t].length, 0);
 
