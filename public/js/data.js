@@ -66,7 +66,13 @@ export async function api(path, init = {}) {
   let r;
   try { r = await fetch(path, { ...init, headers, cache: 'no-store' }); } catch (e) { throw new ApiError('ออฟไลน์', 0); }
   if (r.status === 204) return null;
-  const body = await r.json().catch(() => ({}));
+  const contentType = r.headers.get('content-type') || '';
+  if (r.redirected && !contentType.includes('json')) {
+    throw new ApiError('เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง', 401);
+  }
+  let body;
+  try { body = await r.json(); }
+  catch { throw new ApiError('เซิร์ฟเวอร์ตอบกลับไม่ใช่ JSON กรุณาเข้าสู่ระบบใหม่', r.ok ? 502 : r.status); }
   if (!r.ok) throw new ApiError(body.error || `ผิดพลาด ${r.status}`, r.status, body);
   return body;
 }
@@ -346,7 +352,7 @@ export function loadGoogleScript() {
 }
 export async function init() {
   S.deviceId = localStorage.getItem('deviceId') || (() => { const d = uuid().slice(0, 8); localStorage.setItem('deviceId', d); return d; })();
-  try { S.health = await api('/api/health'); try { localStorage.setItem('crm-health-v2', JSON.stringify(S.health)); } catch {} }
+  try { const health = await api('/api/health'); if (!health || !['access','google','dev'].includes(health.authMode) || !health.dataset) throw new ApiError('ข้อมูลการตั้งค่าระบบไม่สมบูรณ์', 502); S.health = health; try { localStorage.setItem('crm-health-v2', JSON.stringify(S.health)); } catch {} }
   catch (e) {                                   // offline start: reuse the last known server settings
     let h = null; try { h = JSON.parse(localStorage.getItem('crm-health-v2') || 'null'); } catch {}
     if (!h || e.status !== 0) throw e; S.health = h; S.online = false;
