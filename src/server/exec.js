@@ -186,6 +186,17 @@ export async function execOp(store, op, ctx) {
         if (list.length) addLog(m.tab, m.from, 'ผูกรหัส', `${list.length} rows`, m.to);
         break;
       }
+      case 'reviewResolve': {
+        const n=await rowOf(store,'changes',m.key.col,m.key.val);
+        if(!n) throw new OpError('ไม่พบรายการรอตรวจ','not_found');
+        const before=await store.getRow('changes',n);
+        if(before.entity!=='import_review') throw new OpError('รายการไม่ใช่ประวัตินำเข้า','target_mismatch');
+        const current=parseJson(before.after,{});
+        const after={...current,...m.patch};
+        await store.updateRow('changes',n,{after:JSON.stringify(after),action:'review.'+after.status,version:String(Number(before.version||1)+1)});
+        addLog('import_review_resolution',before.entityId,'review.'+after.status,current,after);
+        break;
+      }
       case 'logOnly': addLog(m.entity, m.id, m.action, m.before, m.after); break;
       default: throw new OpError(`mutation ไม่รู้จัก ${m.op}`);
     }
