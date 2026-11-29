@@ -35,7 +35,20 @@ export function parseHash() {
 export const go = (h, { replace = false } = {}) => { forward = true; if (replace) location.replace(h); else location.hash = h; };
 export const back = fallback => { if (history.length > 1) history.back(); else go(fallback || '#/'); };
 
+function syncAppIcon(){
+  if(!S.model)return;
+  const item=S.model.raw.systemSettings?.filter(r=>r.key==='appLogo').at(-1);
+  const v=item?.value||'';
+  const custom=v.length<=30000&&/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(v);
+  for(const el of document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]')){
+    el.href=custom?v:'/icon.svg';if(el.rel==='icon')el.type=custom?'image/webp':'image/svg+xml';
+  }
+  const manifest=document.querySelector('link[rel="manifest"]');
+  if(manifest)manifest.href=custom?'/api/app-manifest?v='+encodeURIComponent(item.updatedAt||''):'/manifest.webmanifest';
+  if(manifest)manifest.crossOrigin='use-credentials';
+}
 function paintShell(route) {
+  syncAppIcon();
   const top = route?.top;
   $('#nav').innerHTML = NAV.map(([k, h, ic, t, f]) => `<a href="${h}" class="${f || ''} ${route?.nav === k ? 'on' : ''}" aria-label="${t}">${f ? `<i>${icon(ic)}</i>` : icon(ic)}<span>${t}</span></a>`).join('');
   paintHeader(route?.title, top);
@@ -122,7 +135,7 @@ document.addEventListener('sheetclose', () => { if (dirty) setTimeout(flushRende
 // ---------- login ----------
 function showLogin(msg = '') {
   const el = $('#login'); el.classList.remove('hide');
-  el.innerHTML = `<div class="box"><div style="width:64px;height:64px;margin:0 auto 14px;border-radius:16px;background:var(--grad);display:grid;place-items:center;color:#fff;font-weight:800;font-size:28px">H</div>
+  el.innerHTML = `<div class="box"><div style="width:64px;height:64px;margin:0 auto 14px;border-radius:16px;background:var(--grad);display:grid;place-items:center;color:#fff;font-weight:800;font-size:28px"><img src="/icon.svg" alt="CRM" style="width:64px;height:64px;border-radius:16px"></div>
     <h2 style="margin-bottom:4px">CRM</h2><p class="muted sm" style="margin-bottom:18px">เข้าสู่ระบบด้วยบัญชี Google ที่ได้รับอนุญาต</p>
     ${msg ? `<div class="banner bad" style="margin-bottom:12px">${esc(msg)}</div>` : ''}<div id="gbtn" style="display:flex;justify-content:center"></div></div>`;
   if(S.health?.authMode==='access'){
