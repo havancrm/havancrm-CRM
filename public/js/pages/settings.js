@@ -3,7 +3,7 @@ import { rowsToObjects, TABS, TOTAL_COLUMNS } from '../shared/schema.js';
 import { esc, icon, fmtDate, fmtDateTime, toast, confirmBox, sheet, download, debounce, uuid } from '../ui.js';
 import { S, api, enqueue, flush, retryFailed, discardOp, refresh, clearCache, logout, pendingCount } from '../data.js';
 import { VERSION } from '../version.js';
-import { emptyMsg, pager, bindPager, openBill } from './common.js';
+import { emptyMsg, pager, bindPager, openBill, openProduct } from './common.js';
 import { parseBills, parseCustomers, analyzeBills, analyzeCustomers, decodeBuffer, detectKind, sha256Hex } from '../ttx.js';
 
 const back = '<div style="height:0"></div>';
@@ -11,7 +11,7 @@ const adminOnly = () => (S.user?.isAdmin ? '' : `<div class="banner">ฟัง�
 
 export default function settings(ctx) {
   const sub = ctx.params[0];
-  const page = { cycle, labels, import: importPage, quality, imports, codes, changes, sync, access }[sub];
+  const page = { cycle, labels, import: importPage, quality, imports, codes, changes, sync, access, products }[sub];
   if (sub && !page) return { html: `<div class="empty">ไม่พบหน้านี้</div>` };
   return page ? page(ctx) : index(ctx);
 }
@@ -25,6 +25,7 @@ function index({ m }) {
     <div class="list">
       ${row('cycle', 'clock', 'รอบซื้อ / เกณฑ์ลูกค้าห่างหาย', `ห่างหาย > ${m.settings.dormDays} วัน · รอบปกติ ${m.settings.visitDef} วัน`)}
       ${row('labels', 'tag', 'ป้ายกำกับ', 'จัดการป้ายกำกับลูกค้า')}
+      ${row('products', 'search', 'ทะเบียนสินค้า', `ค้นหารหัส ชื่อ และกลุ่มสินค้า · ${m.products.length} รายการ`)}
       ${row('import', 'import', 'นำเข้า TTX', 'นำเข้าบิลจากไฟล์ (ผู้ดูแล)')}
       ${row('quality', 'shield', 'ตรวจคุณภาพข้อมูล', q ? `พบ ${q} รายการที่ควรตรวจ` : 'ไม่พบปัญหาสำคัญ')}
       ${row('imports', 'report', 'ตรวจประวัติการนำเข้า', 'รอบนำเข้าและรายการรอตรวจ')}
@@ -331,4 +332,15 @@ async function access() {
       });
     }
   };
+}
+
+function products({m}) {
+  const all=[...m.products].sort((a,b)=>String(a.code).localeCompare(String(b.code),'th',{numeric:true}));
+  const groups=[...new Set(all.map(p=>p.productGroup).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'th'));
+  const row=p=>`<div class="li" data-prod="${esc(p.code)}"><div class="grow"><div class="b">${esc(p.name)}</div><div class="s">${esc(p.code)} · ${esc(p.productGroup||'ไม่ระบุกลุ่ม')} · ${esc(p.unit||'')}</div></div><div class="num">${p.price===''?'—':D.money(D.num(p.price))}</div></div>`;
+  return {title:'ทะเบียนสินค้า',html:`<label class="search">${icon('search')}<input type="search" id="pq" placeholder="ค้นหารหัส ชื่อสินค้า" autocomplete="off"></label><select class="inp" id="pg"><option value="">ทุกกลุ่มสินค้า</option>${groups.map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select><div class="t" id="pc"></div><div class="list" id="pl"></div>`,after(root){
+    const q=root.querySelector('#pq'),g=root.querySelector('#pg'),l=root.querySelector('#pl');
+    const draw=()=>{const term=D.normText(q.value);const rows=all.filter(p=>(!g.value||p.productGroup===g.value)&&(!term||D.normText(p.code).includes(term)||D.normText(p.name).includes(term)));root.querySelector('#pc').textContent=rows.length+' รายการ';l.innerHTML=rows.length?pager(rows,row,{id:'products'}):emptyMsg('ไม่พบสินค้า');bindPager(l,rows,row,{id:'products'});};
+    q.addEventListener('input',debounce(draw));g.addEventListener('change',draw);l.addEventListener('click',e=>{const p=e.target.closest('[data-prod]');if(p)openProduct(m,p.dataset.prod);});draw();
+  }};
 }
