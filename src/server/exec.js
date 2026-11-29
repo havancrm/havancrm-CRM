@@ -20,6 +20,9 @@ export async function execOp(store, op, ctx) {
   if (Number.isFinite(at) && at <= ctx.now + 300000 && at >= ctx.now - 30 * 86400000) ctx = { ...ctx, now: at };
   const ex = expandOp(op, ctx);
   const ts = nowIso(ctx.now);
+  if (store.commitOrder && (op.type === 'order.save' || op.type === 'order.status')) {
+    return store.commitOrder(op, ex.mutations, ctx, ts);
+  }
   // Fast duplicate answer when the primary row is already stored.
   if (ex.dedupe.tab && op.type !== 'order.save') {
     const col = await store.column(ex.dedupe.tab, 'opId');

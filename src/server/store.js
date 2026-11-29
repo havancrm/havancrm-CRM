@@ -234,6 +234,21 @@ export class AppsScriptStore {
   async updateRow(tab,row,patch){return this.updateRows(tab,[{row,patch}]);}
   async updateRows(tab,list){if(!list.length)return;const h=await this.headers(tab);await this.request('update',{tab,list:list.map(({row,patch})=>({row,patch:Object.fromEntries(Object.entries(patch).map(([k,v])=>{if(!h.includes(k))throw new SchemaError('Missing column '+k);return [k,cellValue(tab,k,v)];}))}))});}
   async deleteRows(tab,rows){if(rows.length)await this.request('delete',{tab,rows});}
+  async commitOrder(op, mutations, ctx, at) {
+    const [header, items, activity] = mutations;
+    const row = (tab, values) => Object.fromEntries(Object.entries(values).map(([key, value]) => [key, cellValue(tab, key, value)]));
+    return this.request('commitOrder', {
+      opId: op.opId, at, user: ctx.user, deviceId: ctx.deviceId || '',
+      kind: op.type, no: String(header.key.val), isNew: op.payload?.isNew,
+      expectedVersion: op.payload?.expectedVersion,
+      order: row('orders', header.row || header.patch),
+      customerId: String((header.row || header.match).customerId),
+      fromStatus: header.match?.status,
+      items: (items?.rows || []).map(item => row('order_items', item)),
+      activity: activity ? row('field_events', activity.row) : null,
+    });
+  }
+  async capabilities() { return this.request('capabilities'); }
   async fetchPhoto(fileId){const j=await this.request('photoGet',{fileId});return new Response(Uint8Array.from(atob(j.base64),c=>c.charCodeAt(0)),{headers:{'content-type':j.mime}});}
   async uploadPhoto({base64,mime,name}){return this.request('photoPut',{base64,mime,name});}
 }

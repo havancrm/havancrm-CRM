@@ -108,7 +108,8 @@ export default {
         if (!me.isAdmin) return json({ error: 'ต้องเป็นผู้ดูแลระบบ' }, 403);
         const hs = await store.headerRows(TABS);
         const checks = hs.map(h => checkHeaders(h.tab, h.header));
-        return json({ tabs: TABS.length, expectedColumns: TOTAL_COLUMNS, ok: checks.every(c => c.ok), checks, mode: store.mode });
+        const bridge = store.capabilities ? await store.capabilities() : undefined;
+        return json({ tabs: TABS.length, expectedColumns: TOTAL_COLUMNS, ok: checks.every(c => c.ok), checks, mode: store.mode, bridge });
       }
 
       if (url.pathname === '/api/ops' && req.method === 'POST') {

@@ -42,6 +42,7 @@ export default function order({ m, params, query }) {
       ? { no: existing.no, customerId: cid, paymentTerm: existing.paymentTerm, note: existing.note, vatMode: existing.vatMode || 'NONE', status: existing.status, lines: (m.orderItems.get(existing.no) || []).map(i => ({ code: i.code, name: i.name, qty: D.num(i.qty), price: D.num(i.price), unit: i.unit })) }
       : { no: '', customerId: cid, paymentTerm: c?.paymentTerm || 'เงินสด', note: '', vatMode: 'NONE', status: D.ORDER_ST.draft, lines: [] };
   }
+  cart.baseVersion ??= String(existing?.version || '0');
   const pidx = priceIndex(m, cid);
   const persist = () => store(cartKey, cart);
   const addLine = (p, qty) => {
@@ -157,7 +158,7 @@ export default function order({ m, params, query }) {
     const sync = () => { cart.paymentTerm = root.querySelector('#tm').value.trim(); cart.note = root.querySelector('#nt').value.trim(); persist(); };
     root.querySelector('#tm').oninput = sync; root.querySelector('#nt').oninput = sync;
 
-    const build = status => ({ isNew, order: { no: cart.no, customerId: cid, date: existing?.date || m.today, paymentTerm: cart.paymentTerm, vatMode: cart.vatMode || 'NONE', status, note: cart.note, billNo: existing?.billNo || '', customerNameOverride: existing?.customerNameOverride || '' }, lines: cart.lines.filter(l => D.num(l.qty) > 0) });
+    const build = status => ({ isNew, expectedVersion: cart.baseVersion, order: { no: cart.no, customerId: cid, date: existing?.date || m.today, paymentTerm: cart.paymentTerm, vatMode: cart.vatMode || 'NONE', status, note: cart.note, billNo: existing?.billNo || '', customerNameOverride: existing?.customerNameOverride || '' }, lines: cart.lines.filter(l => D.num(l.qty) > 0) });
     let saving = false;
     const save = async status => {
       if (saving || !canEdit) return;
@@ -186,7 +187,7 @@ export default function order({ m, params, query }) {
       button.disabled = true;
       try {
         if (!await confirmBox(question, status)) return;
-        await enqueue('order.status', { no: existing.no, customerId: cid, from: existing.status, status });
+        await enqueue('order.status', { no: existing.no, customerId: cid, from: existing.status, status, expectedVersion: String(existing.version || '0') });
         localStorage.removeItem(cartKey);
         toast(`บันทึกสถานะ “${status}” แล้ว`);
         location.hash = '#/orders';
