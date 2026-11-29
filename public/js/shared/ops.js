@@ -250,7 +250,7 @@ function buildMutations(op, ctx) {
       const d = p.data || {};
       const allowed = ['visitDef', 'dormDays', 'lateDays', 'nearDays', 'newDays', 'comm', 'vatRate'];
       const clean = {};
-      for (const k of Object.keys(d)) { need(allowed.includes(k), `ไม่รู้จักการตั้งค่า ${k}`); const n = num(d[k]); need(n >= 0 && n <= 3650, `ค่า ${k} ไม่อยู่ในช่วงที่ยอมรับ`); clean[k] = n; }
+      for (const k of Object.keys(d)) { if(k==='appLogo'){const v=d[k];need(typeof v==='string' && (v==='' || (v.length<=30000 && /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(v))), 'รูปโลโก้ไม่ถูกต้อง');clean[k]=v;continue;} need(allowed.includes(k), `ไม่รู้จักการตั้งค่า ${k}`); const n = num(d[k]); need(n >= 0 && n <= 3650, `ค่า ${k} ไม่อยู่ในช่วงที่ยอมรับ`); clean[k] = n; }
       need(Object.keys(clean).length, 'ไม่มีค่าที่จะบันทึก');
       for (const [key,value] of Object.entries(clean)) M.push({tab:'systemSettings',op:'upsert',key:{col:'key',val:key},row:{key,value:String(value),updatedAt:ts},log:true});
       dedupe.tab = 'changes'; dedupe.id = oid;
