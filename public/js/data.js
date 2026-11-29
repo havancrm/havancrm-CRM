@@ -68,6 +68,7 @@ export function rebuild() {
   // optimistic overlay of pending ops on a shallow copy (arrays are copied lazily by applyMutationsLocal)
   const raw = {}; for (const k of Object.keys(S.raw)) raw[k] = S.raw[k].map(r => ({ ...r }));
   for (const op of S.queue) {
+    if (op.dataset !== S.health?.dataset || op.error) continue;
     try { const ex = expandOp(op, { now: op.at, user: S.user?.email || '', deviceId: S.deviceId }); applyMutationsLocal(raw, ex.mutations); } catch { /* invalid op stays visible in sync panel */ }
   }
   for (const key of Object.keys(UNITS)) delete UNITS[key];
@@ -79,7 +80,7 @@ const DAYMS = 86400000;
 export async function loadFromCache() {
   const txt = await kvGet('bootstrap');
   if (!txt) return false;
-  try { const { raw, issues } = normalize(JSON.parse(txt)); if (issues.length) return false; S.raw = raw; S.schemaIssues = issues; S.lastSync = (await kvGet('bootstrapAt')) || 0; rebuild(); return true; } catch { return false; }
+  try { const boot=JSON.parse(txt); if(S.health?.mode==='sheets' && boot.spreadsheetId!==S.health.dataset) return false; const { raw, issues } = normalize(boot); if (issues.length) { S.schemaIssues=issues; return false; } S.raw = raw; S.schemaIssues = issues; S.lastSync = (await kvGet('bootstrapAt')) || 0; rebuild(); return true; } catch { return false; }
 }
 export async function refresh({ quiet = false } = {}) {
   if (S.syncing) return;
@@ -96,7 +97,7 @@ export async function refresh({ quiet = false } = {}) {
     S.online = true; rebuild();
   } catch (e) {
     if (e.status === 401 || e.status === 403) throw e;
-    if (e.status === 409) throw e;
+    if (e.status === 409) { S.schemaIssues=e.body?.issues || [{tab:'CRM',missing:[e.message],ok:false}]; throw e; }
     S.online = false; if (!quiet && !S.raw) throw e;
   } finally { S.syncing = false; emit(); }
 }
@@ -105,7 +106,7 @@ export async function refresh({ quiet = false } = {}) {
 export async function loadQueue() { S.queue = (await qAll()).sort((a, b) => a.at - b.at); for (const o of S.queue) if (o.dataset !== S.health?.dataset) o.error = 'งานจากฐานเดิม ต้องตรวจสอบก่อนย้าย'; S.failed = S.queue.filter(o => o.error); }
 export async function enqueue(type, payload) {
   const op = { opId: uuid(), type, payload, at: Date.now(), dataset: S.health?.dataset };
-  if (!op.dataset) throw new ApiError('ยังไม่ได้ยืนยันฐานข้อมูล', 409);
+  if (!op.dataset || S.schemaIssues.length) throw new ApiError('ยังไม่ได้ยืนยันฐานข้อมูล', 409);
   await expandOp(op, { now: op.at, user: S.user?.email || '', deviceId: S.deviceId });   // validate now (throws OpError -> shown to user)
   await qPut(op); S.queue.push(op); rebuild();
   flush().catch(() => {});
@@ -119,7 +120,7 @@ export function flush() {
     try {
       while (true) {
         const todo = S.queue.filter(o => !o.error && o.dataset === S.health?.dataset).slice(0, 3);   // server cap is 4 ops/request (Cloudflare Free subrequest limit)
-        if (!todo.length || (!S.online && !navigator.onLine)) break;
+        if (S.schemaIssues.length || !todo.length || (!S.online && !navigator.onLine)) break;
         let res;
         try { res = await api('/api/ops', { method: 'POST', body: { deviceId: S.deviceId, ops: todo } }); S.online = true; }
         catch (e) {
@@ -143,7 +144,7 @@ export function flush() {
   return run;
 }
 export async function discardOp(opId) { S.queue = S.queue.filter(o => o.opId !== opId); await qDel(opId); S.failed = S.queue.filter(o => o.error); rebuild(); }
-export async function retryFailed() { for (const o of S.queue) if (o.error) { delete o.error; await qPut(o); } S.failed = []; emit(); return flush(); }
+export async function retryFailed() { for (const o of S.queue) if (o.error && o.dataset === S.health?.dataset) { delete o.error; await qPut(o); } S.failed = S.queue.filter(o=>o.error); emit(); return flush(); }
 export const pendingCount = () => S.queue.filter(o => !o.error).length;
 
 // ---------- auth ----------
