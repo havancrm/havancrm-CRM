@@ -42,7 +42,7 @@ export function buildFixtures({ now = Date.now(), customers = 80, billsPerCustom
       address: `ซอย ${i + 1} ถนนทดสอบ`, contactName: i % 5 ? `คุณ ทดสอบ${i}` : '', paymentTerm: pick(['เงินสด', 'เครดิต 30 วัน']),
       billClerk: pick(CLERKS), activeFlag: closed ? 'FALSE' : 'TRUE',
       gpsLat: i % 4 ? (13.6 + R() * 0.3).toFixed(6) : '', gpsLng: i % 4 ? (100.4 + R() * 0.3).toFixed(6) : '',
-      mapLink: '', lineId: i % 6 === 0 ? `line${i}` : '', keepNote: i % 3 === 0 ? 'จอดรถหน้าร้านไม่ได้ ให้จอดซอยข้าง' : '', customerNote: '', specialConditions: '', storeHours: '09:00-18:00',
+      mapLink: '', lineId: i % 6 === 0 ? `line${i}` : '', customerNote: i % 3 === 0 ? 'จอดรถหน้าร้านไม่ได้ ให้จอดซอยข้าง' : '', specialConditions: '', storeHours: '09:00-18:00',
       taxInvoiceRequired: '', taxName: '', taxAddress: '', taxBranch: '', taxId: '', receiptRequired: '', documentNote: '', photoFolderId: '', storePhotoFileIds: '',
       birthday: i % 9 === 0 ? `19${70 + (i % 20)}-${String(1 + (i % 12)).padStart(2, '0')}-${String(1 + (i % 27)).padStart(2, '0')}` : '',
     });
